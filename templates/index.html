@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>仓库借出管理系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <style>
+        body {
+            background: #f5f7fb;
+            font-size: 14px;
+        }
+        .navbar { background: linear-gradient(135deg, #1e3a5f 0%, #2a5298 100%); }
+        .stat-card {
+            border-radius: 12px;
+            border: none;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            transition: transform 0.15s;
+        }
+        .stat-card:hover { transform: translateY(-2px); }
+        .stat-icon {
+            width: 48px; height: 48px;
+            border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 24px;
+        }
+        .table-container {
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            padding: 20px;
+        }
+        .badge-overdue { background: #dc3545; }
+        .badge-borrowed { background: #0d6efd; }
+        .badge-returned { background: #198754; }
+        .page-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #1e3a5f;
+        }
+        .search-box { max-width: 300px; }
+        .table th {
+            font-weight: 600;
+            color: #495057;
+            white-space: nowrap;
+        }
+        .table td { vertical-align: middle; }
+        .action-btns .btn { padding: 2px 8px; font-size: 13px; }
+        @media (max-width: 768px) {
+            .stat-card .stat-icon { width: 36px; height: 36px; font-size: 18px; }
+            .table-container { padding: 12px; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- 导航栏 -->
+<nav class="navbar navbar-dark mb-4">
+    <div class="container">
+        <span class="navbar-brand mb-0 h1">
+            <i class="bi bi-box-seam me-2"></i>仓库借出管理系统
+        </span>
+        <small class="text-white-50 d-none d-md-inline" id="currentTime"></small>
+    </div>
+</nav>
+
+<div class="container">
+
+    <!-- 统计卡片 -->
+    <div class="row g-3 mb-4" id="statsRow">
+        <div class="col-6 col-md-3">
+            <div class="stat-card card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="stat-icon bg-primary bg-opacity-10 text-primary">
+                        <i class="bi bi-box"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">物品总数</div>
+                        <div class="fs-4 fw-bold" id="statTotalItems">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="stat-icon bg-warning bg-opacity-10 text-warning">
+                        <i class="bi bi-arrow-up-circle"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">借出总数</div>
+                        <div class="fs-4 fw-bold" id="statBorrowed">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="stat-icon bg-danger bg-opacity-10 text-danger">
+                        <i class="bi bi-exclamation-triangle"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">逾期未还</div>
+                        <div class="fs-4 fw-bold" id="statOverdue">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="stat-icon bg-success bg-opacity-10 text-success">
+                        <i class="bi bi-check-circle"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small">已归还</div>
+                        <div class="fs-4 fw-bold" id="statReturned">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 标签切换 -->
+    <ul class="nav nav-tabs mb-3" id="mainTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="records-tab" data-bs-toggle="tab" data-bs-target="#recordsPanel" type="button">
+                <i class="bi bi-journal-text me-1"></i>借出记录
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="items-tab" data-bs-toggle="tab" data-bs-target="#itemsPanel" type="button">
+                <i class="bi bi-box me-1"></i>物品管理
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+
+        <!-- ========== 借出记录面板 ========== -->
+        <div class="tab-pane fade show active" id="recordsPanel">
+            <div class="table-container">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                    <span class="page-title"><i class="bi bi-journal-text me-1"></i>借出记录</span>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <select class="form-select form-select-sm" id="filterStatus" style="width:auto;">
+                            <option value="">全部状态</option>
+                            <option value="借出中">借出中</option>
+                            <option value="逾期">逾期</option>
+                            <option value="已归还">已归还</option>
+                        </select>
+                        <input type="text" class="form-control form-control-sm search-box" id="searchRecord" placeholder="搜索物品/借用人/用途...">
+                        <button class="btn btn-primary btn-sm" onclick="openBorrowModal()">
+                            <i class="bi bi-plus-lg"></i> 借出物品
+                        </button>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>物品名称</th>
+                                <th>类别</th>
+                                <th>借用人</th>
+                                <th>联系方式</th>
+                                <th>数量</th>
+                                <th>借出日期</th>
+                                <th>预计归还</th>
+                                <th>实际归还</th>
+                                <th>用途</th>
+                                <th>归还备注</th>
+                                <th>状态</th>
+                                <th style="width:140px;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="recordsBody"></tbody>
+                    </table>
+                </div>
+                <div class="text-center text-muted py-4 d-none" id="noRecords">暂无借出记录</div>
+            </div>
+        </div>
+
+        <!-- ========== 物品管理面板 ========== -->
+        <div class="tab-pane fade" id="itemsPanel">
+            <div class="table-container">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                    <span class="page-title"><i class="bi bi-box me-1"></i>物品管理</span>
+                    <button class="btn btn-primary btn-sm" onclick="openItemModal()">
+                        <i class="bi bi-plus-lg"></i> 添加物品
+                    </button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>名称</th>
+                                <th>类别</th>
+                                <th>存放位置</th>
+                                <th>总数量</th>
+                                <th>可用数量</th>
+                                <th style="width:120px;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="itemsBody"></tbody>
+                    </table>
+                </div>
+                <div class="text-center text-muted py-4 d-none" id="noItems">暂无物品，请先添加</div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- ==================== 借出 Modal ==================== -->
+<div class="modal fade" id="borrowModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form class="modal-content" id="borrowForm" onsubmit="return false;">
+            <div class="modal-header">
+                <h5 class="modal-title" id="borrowModalTitle">借出物品</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="borrowRecordId">
+                <div class="mb-3">
+                    <label class="form-label">物品 <span class="text-danger">*</span></label>
+                    <select class="form-select" id="borrowItemId" required>
+                        <option value="">请选择物品</option>
+                    </select>
+                    <small class="text-muted" id="borrowAvailableHint"></small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">借用人 <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="borrowBorrower" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">联系方式</label>
+                    <input type="text" class="form-control" id="borrowContact">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">借出数量 <span class="text-danger">*</span></label>
+                    <input type="number" class="form-control" id="borrowQuantity" min="1" value="1" required>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">借出日期 <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control" id="borrowDate" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">预计归还日期 <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control" id="borrowExpectedDate" required>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">用途/备注</label>
+                    <textarea class="form-control" id="borrowReason" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="submit" class="btn btn-primary" id="borrowSubmitBtn">确定借出</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== 物品 Modal ==================== -->
+<div class="modal fade" id="itemModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form class="modal-content" id="itemForm" onsubmit="return false;">
+            <div class="modal-header">
+                <h5 class="modal-title" id="itemModalTitle">添加物品</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="itemId">
+                <div class="mb-3">
+                    <label class="form-label">物品名称 <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="itemName" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">类别</label>
+                    <input type="text" class="form-control" id="itemCategory" placeholder="如：工具、电子设备、书籍...">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">存放位置</label>
+                    <input type="text" class="form-control" id="itemLocation" placeholder="如：A区-3排-2层">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">总数量 <span class="text-danger">*</span></label>
+                    <input type="number" class="form-control" id="itemQuantity" min="1" value="1" required>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="submit" class="btn btn-primary" id="itemSubmitBtn">保存</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== 归还确认 Modal ==================== -->
+<div class="modal fade" id="returnModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form class="modal-content" id="returnForm" onsubmit="return false;">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-check-circle text-success me-1"></i>确认归还</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="returnRecordId">
+                <div class="bg-light p-3 rounded mb-3">
+                    <div class="row g-2 small">
+                        <div class="col-md-6"><span class="text-muted">物品：</span><strong id="returnItemName"></strong></div>
+                        <div class="col-md-6"><span class="text-muted">借用人：</span><strong id="returnBorrower"></strong></div>
+                        <div class="col-md-6"><span class="text-muted">借出数量：</span><strong id="returnQuantity"></strong></div>
+                        <div class="col-md-6"><span class="text-muted">借出日期：</span><strong id="returnBorrowDate"></strong></div>
+                        <div class="col-md-6"><span class="text-muted">预计归还：</span><strong id="returnExpectedDate"></strong></div>
+                        <div class="col-md-6"><span class="text-muted">当前状态：</span><strong id="returnStatus"></strong></div>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">实际归还日期 <span class="text-danger">*</span></label>
+                    <input type="date" class="form-control" id="returnDate" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">归还备注（物品状况等）</label>
+                    <textarea class="form-control" id="returnNotes" rows="3" placeholder="如：完好无损、有轻微磨损、缺少配件..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="submit" class="btn btn-success" id="returnSubmitBtn">
+                    <i class="bi bi-check-lg"></i> 确认归还
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ==================== 初始化 ====================
+const API_BASE = '/api';
+let borrowModal, itemModal, returnModal;
+
+document.addEventListener('DOMContentLoaded', () => {
+    borrowModal = new bootstrap.Modal(document.getElementById('borrowModal'));
+    itemModal = new bootstrap.Modal(document.getElementById('itemModal'));
+    returnModal = new bootstrap.Modal(document.getElementById('returnModal'));
+
+    // 设置今天日期为默认值
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('borrowDate').value = today;
+    // 默认预计归还日期为7天后
+    const weekLater = new Date(Date.now() + 7*86400000).toISOString().split('T')[0];
+    document.getElementById('borrowExpectedDate').value = weekLater;
+
+    // 表单提交
+    document.getElementById('borrowForm').addEventListener('submit', saveBorrowRecord);
+    document.getElementById('itemForm').addEventListener('submit', saveItem);
+    document.getElementById('returnForm').addEventListener('submit', confirmReturn);
+
+    // 筛选/搜索事件
+    document.getElementById('filterStatus').addEventListener('change', loadRecords);
+    document.getElementById('searchRecord').addEventListener('input', debounce(loadRecords, 300));
+
+    // 选择物品时显示可用数量
+    document.getElementById('borrowItemId').addEventListener('change', function() {
+        const opt = this.options[this.selectedIndex];
+        const hint = opt.dataset.available;
+        document.getElementById('borrowAvailableHint').textContent =
+            hint !== undefined ? `可用数量: ${hint}` : '';
+    });
+
+    loadAll();
+});
+
+// ==================== 工具 ====================
+function debounce(fn, ms) {
+    let timer;
+    return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
+}
+
+function formatDate(d) {
+    if (!d) return '-';
+    return d;
+}
+
+function getStatusBadge(status) {
+    const map = { '逾期': 'badge-overdue', '借出中': 'badge-borrowed', '已归还': 'badge-returned' };
+    return `<span class="badge ${map[status] || 'bg-secondary'}">${status}</span>`;
+}
+
+// ==================== 加载数据 ====================
+async function loadAll() {
+    await Promise.all([loadStats(), loadItems(), loadRecords(), loadItemOptions()]);
+}
+
+async function loadStats() {
+    try {
+        const res = await fetch(`${API_BASE}/stats`);
+        const data = await res.json();
+        document.getElementById('statTotalItems').textContent = data.total_items;
+        document.getElementById('statBorrowed').textContent = data.total_borrowed;
+        document.getElementById('statOverdue').textContent = data.total_overdue;
+        document.getElementById('statReturned').textContent = data.total_returned;
+    } catch (e) { console.error('加载统计数据失败', e); }
+}
+
+async function loadItems() {
+    try {
+        const res = await fetch(`${API_BASE}/items`);
+        const items = await res.json();
+        const tbody = document.getElementById('itemsBody');
+        const empty = document.getElementById('noItems');
+        tbody.innerHTML = '';
+
+        if (items.length === 0) {
+            empty.classList.remove('d-none');
+            return;
+        }
+        empty.classList.add('d-none');
+
+        items.forEach(item => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><strong>${escHtml(item.name)}</strong></td>
+                <td>${escHtml(item.category) || '-'}</td>
+                <td>${escHtml(item.location) || '-'}</td>
+                <td>${item.total_quantity}</td>
+                <td>
+                    <span class="${item.available_quantity === 0 ? 'text-danger fw-bold' : 'text-success fw-bold'}">
+                        ${item.available_quantity}
+                    </span>
+                </td>
+                <td class="action-btns">
+                    <button class="btn btn-outline-primary btn-sm" onclick="editItem(${item.id})" title="编辑">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="btn btn-outline-danger btn-sm" onclick="deleteItem(${item.id})" title="删除">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    } catch (e) { console.error('加载物品列表失败', e); }
+}
+
+async function loadRecords() {
+    try {
+        const status = document.getElementById('filterStatus').value;
+        const keyword = document.getElementById('searchRecord').value.trim();
+        const params = new URLSearchParams();
+        if (status) params.set('status', status);
+        if (keyword) params.set('keyword', keyword);
+
+        const res = await fetch(`${API_BASE}/records?${params.toString()}`);
+        const records = await res.json();
+        const tbody = document.getElementById('recordsBody');
+        const empty = document.getElementById('noRecords');
+        tbody.innerHTML = '';
+
+        if (records.length === 0) {
+            empty.classList.remove('d-none');
+            return;
+        }
+        empty.classList.add('d-none');
+
+        records.forEach(r => {
+            const tr = document.createElement('tr');
+            const isOverdue = r.status === '逾期';
+            tr.className = isOverdue ? 'table-danger' : '';
+            tr.innerHTML = `
+                <td><strong>${escHtml(r.item_name)}</strong></td>
+                <td>${escHtml(r.item_category) || '-'}</td>
+                <td>${escHtml(r.borrower)}</td>
+                <td>${escHtml(r.contact) || '-'}</td>
+                <td>${r.quantity}</td>
+                <td>${formatDate(r.borrow_date)}</td>
+                <td>${formatDate(r.expected_return_date)}</td>
+                <td>${formatDate(r.actual_return_date)}</td>
+                <td style="max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
+                    title="${escHtml(r.reason)}">${escHtml(r.reason) || '-'}</td>
+                <td style="max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
+                    title="${escHtml(r.return_notes)}">${escHtml(r.return_notes) || '-'}</td>
+                <td>${getStatusBadge(r.status)}</td>
+                <td class="action-btns">
+                    ${r.status !== '已归还' ? `
+                        <button class="btn btn-outline-success btn-sm" onclick="returnRecord(${r.id})" title="归还">
+                            <i class="bi bi-check-lg"></i>
+                        </button>
+                    ` : ''}
+                    <button class="btn btn-outline-primary btn-sm" onclick="editRecord(${r.id})" title="编辑">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="btn btn-outline-danger btn-sm" onclick="deleteRecord(${r.id})" title="删除">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    } catch (e) { console.error('加载借出记录失败', e); }
+}
+
+async function loadItemOptions() {
+    try {
+        const res = await fetch(`${API_BASE}/items`);
+        const items = await res.json();
+        const sel = document.getElementById('borrowItemId');
+        sel.innerHTML = '<option value="">请选择物品</option>';
+        items.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.id;
+            opt.textContent = `${item.name}${item.category ? ' (' + item.category + ')' : ''}`;
+            opt.dataset.available = item.available_quantity;
+            if (item.available_quantity <= 0) opt.disabled = true;
+            sel.appendChild(opt);
+        });
+    } catch (e) { console.error('加载物品选项失败', e); }
+}
+
+// ==================== 物品 CRUD ====================
+function openItemModal(item) {
+    document.getElementById('itemForm').reset();
+    document.getElementById('itemId').value = '';
+    document.getElementById('itemModalTitle').textContent = '添加物品';
+    document.getElementById('itemSubmitBtn').textContent = '保存';
+    itemModal.show();
+}
+
+async function editItem(id) {
+    try {
+        const res = await fetch(`${API_BASE}/items`);
+        const items = await res.json();
+        const item = items.find(i => i.id === id);
+        if (!item) return;
+        document.getElementById('itemId').value = item.id;
+        document.getElementById('itemName').value = item.name;
+        document.getElementById('itemCategory').value = item.category;
+        document.getElementById('itemLocation').value = item.location;
+        document.getElementById('itemQuantity').value = item.total_quantity;
+        document.getElementById('itemModalTitle').textContent = '编辑物品';
+        document.getElementById('itemSubmitBtn').textContent = '更新';
+        itemModal.show();
+    } catch (e) { console.error('获取物品信息失败', e); }
+}
+
+async function saveItem() {
+    const id = document.getElementById('itemId').value;
+    const data = {
+        name: document.getElementById('itemName').value.trim(),
+        category: document.getElementById('itemCategory').value.trim(),
+        location: document.getElementById('itemLocation').value.trim(),
+        total_quantity: parseInt(document.getElementById('itemQuantity').value) || 1,
+    };
+    if (!data.name) { alert('请输入物品名称'); return; }
+
+    try {
+        const url = id ? `${API_BASE}/items/${id}` : `${API_BASE}/items`;
+        const method = id ? 'PUT' : 'POST';
+        const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+        const result = await res.json();
+        if (!res.ok) { alert(result.error); return; }
+        itemModal.hide();
+        await loadAll();
+    } catch (e) { console.error('保存物品失败', e); }
+}
+
+async function deleteItem(id) {
+    if (!confirm('确定删除该物品吗？（如有未归还的借出记录将无法删除）')) return;
+    try {
+        const res = await fetch(`${API_BASE}/items/${id}`, { method: 'DELETE' });
+        const result = await res.json();
+        if (!res.ok) { alert(result.error); return; }
+        await loadAll();
+    } catch (e) { console.error('删除物品失败', e); }
+}
+
+// ==================== 借出记录 CRUD ====================
+async function openBorrowModal() {
+    await loadItemOptions();
+    document.getElementById('borrowForm').reset();
+    document.getElementById('borrowRecordId').value = '';
+    document.getElementById('borrowModalTitle').textContent = '借出物品';
+    document.getElementById('borrowSubmitBtn').textContent = '确定借出';
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('borrowDate').value = today;
+    const weekLater = new Date(Date.now() + 7*86400000).toISOString().split('T')[0];
+    document.getElementById('borrowExpectedDate').value = weekLater;
+    document.getElementById('borrowAvailableHint').textContent = '';
+    borrowModal.show();
+}
+
+async function editRecord(id) {
+    try {
+        const res = await fetch(`${API_BASE}/records`);
+        const records = await res.json();
+        const r = records.find(rec => rec.id === id);
+        if (!r) return;
+
+        await loadItemOptions();
+        document.getElementById('borrowRecordId').value = r.id;
+        document.getElementById('borrowItemId').value = r.item_id;
+        document.getElementById('borrowBorrower').value = r.borrower;
+        document.getElementById('borrowContact').value = r.contact || '';
+        document.getElementById('borrowQuantity').value = r.quantity;
+        document.getElementById('borrowDate').value = r.borrow_date;
+        document.getElementById('borrowExpectedDate').value = r.expected_return_date;
+        document.getElementById('borrowReason').value = r.reason || '';
+        document.getElementById('borrowModalTitle').textContent = '编辑借出记录';
+        document.getElementById('borrowSubmitBtn').textContent = '更新';
+        // 提示可用数量
+        const opt = document.querySelector(`#borrowItemId option[value="${r.item_id}"]`);
+        if (opt) document.getElementById('borrowAvailableHint').textContent = `可用数量: ${opt.dataset.available}`;
+        borrowModal.show();
+    } catch (e) { console.error('获取记录失败', e); }
+}
+
+async function saveBorrowRecord() {
+    const id = document.getElementById('borrowRecordId').value;
+    const data = {
+        item_id: parseInt(document.getElementById('borrowItemId').value),
+        borrower: document.getElementById('borrowBorrower').value.trim(),
+        contact: document.getElementById('borrowContact').value.trim(),
+        quantity: parseInt(document.getElementById('borrowQuantity').value) || 1,
+        borrow_date: document.getElementById('borrowDate').value,
+        expected_return_date: document.getElementById('borrowExpectedDate').value,
+        reason: document.getElementById('borrowReason').value.trim(),
+    };
+
+    if (!data.item_id) { alert('请选择物品'); return; }
+    if (!data.borrower) { alert('请输入借用人'); return; }
+    if (!data.borrow_date) { alert('请选择借出日期'); return; }
+    if (!data.expected_return_date) { alert('请选择预计归还日期'); return; }
+
+    try {
+        let url, method;
+        if (id) {
+            url = `${API_BASE}/records/${id}`;
+            method = 'PUT';
+        } else {
+            url = `${API_BASE}/records`;
+            method = 'POST';
+        }
+        const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+        const result = await res.json();
+        if (!res.ok) { alert(result.error); return; }
+        borrowModal.hide();
+        await loadAll();
+    } catch (e) { console.error('保存记录失败', e); }
+}
+
+async function returnRecord(id) {
+    try {
+        const res = await fetch(`${API_BASE}/records`);
+        const records = await res.json();
+        const r = records.find(rec => rec.id === id);
+        if (!r) return;
+
+        document.getElementById('returnRecordId').value = r.id;
+        document.getElementById('returnItemName').textContent = r.item_name;
+        document.getElementById('returnBorrower').textContent = r.borrower;
+        document.getElementById('returnQuantity').textContent = r.quantity;
+        document.getElementById('returnBorrowDate').textContent = formatDate(r.borrow_date);
+        document.getElementById('returnExpectedDate').textContent = formatDate(r.expected_return_date);
+        document.getElementById('returnStatus').innerHTML = getStatusBadge(r.status);
+        document.getElementById('returnDate').value = new Date().toISOString().split('T')[0];
+        document.getElementById('returnNotes').value = '';
+        returnModal.show();
+    } catch (e) { console.error('加载归还信息失败', e); }
+}
+
+async function confirmReturn() {
+    const id = document.getElementById('returnRecordId').value;
+    const data = {
+        actual_return_date: document.getElementById('returnDate').value,
+        return_notes: document.getElementById('returnNotes').value.trim(),
+    };
+    if (!data.actual_return_date) { alert('请选择归还日期'); return; }
+    try {
+        const res = await fetch(`${API_BASE}/records/${id}/return`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+        });
+        const result = await res.json();
+        if (!res.ok) { alert(result.error); return; }
+        returnModal.hide();
+        await loadAll();
+    } catch (e) { console.error('归还失败', e); }
+}
+
+async function deleteRecord(id) {
+    if (!confirm('确定删除该记录？')) return;
+    try {
+        const res = await fetch(`${API_BASE}/records/${id}`, { method: 'DELETE' });
+        const result = await res.json();
+        if (!res.ok) { alert(result.error); return; }
+        await loadAll();
+    } catch (e) { console.error('删除记录失败', e); }
+}
+
+function escHtml(str) {
+    if (!str) return '';
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+}
+</script>
+</body>
+</html>
