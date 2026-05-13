@@ -46,12 +46,6 @@ def role_badge_filter(role):
     }.get(role, 'bg-secondary')
 
 
-SM = {'待审核': 'bg-warning text-dark', '待上级审核': 'bg-danger',
-      '借出中': 'bg-primary', '逾期': 'bg-danger',
-      '已归还': 'bg-success', '已拒绝': 'bg-secondary'}
-RM = {'admin': '系统管理员', 'approver': '审核员', 'senior_approver': '上级审核员', 'user': '普通用户'}
-RBM = {'admin': 'bg-danger', 'approver': 'bg-info text-dark', 'senior_approver': 'bg-success', 'user': 'bg-warning text-dark'}
-
 APPROVAL_THRESHOLD = 5000  # 金额阈值, 超过此值需要上级审核
 
 # ==================== 数据库 ====================
@@ -454,17 +448,6 @@ def delete_item(item_id):
 
 # ==================== HTMX 路由（服务端渲染） ====================
 
-def close_and_refresh():
-    """返回一个脚本片段：关闭模态框并刷新物品列表"""
-    return '''<script>
-  (function(){
-    var m = bootstrap.Modal.getInstance(document.getElementById('genericModal'));
-    if(m) m.hide();
-    htmx.ajax('GET', '/htmx/items', {target:'#mainContent', swap:'innerHTML'});
-  })();
-</script>'''
-
-
 @app.route('/htmx/items')
 @login_required
 def htmx_items_list():
@@ -567,7 +550,7 @@ def htmx_item_create():
     )
     conn.commit()
     conn.close()
-    return close_and_refresh()
+    return hx_refresh('/htmx/items')
 
 
 @app.route('/htmx/items/<int:item_id>', methods=['PUT'])
@@ -589,7 +572,7 @@ def htmx_item_update(item_id):
     )
     conn.commit()
     conn.close()
-    return close_and_refresh()
+    return hx_refresh('/htmx/items')
 
 
 @app.route('/htmx/items/<int:item_id>', methods=['DELETE'])
@@ -664,6 +647,7 @@ def hx_refresh(url):
 @app.route('/htmx/records')
 @login_required
 def htmx_records_list():
+    update_overdue_status()
     keyword = request.args.get('keyword', '').strip()
     status_filter = request.args.get('status', '').strip()
     mode = request.args.get('mode', '')  # 'my' 表示查看自己的记录
@@ -750,8 +734,6 @@ def htmx_return_record(record_id):
         (record_id,)
     ).fetchone()
     conn.close()
-    if not record:
-        return hx_refresh('/htmx/records')
     expected = record['expected_return_date']
     actual = record['actual_return_date']
     expected_date = date.fromisoformat(expected)
@@ -909,6 +891,7 @@ def htmx_delete_record(record_id):
 @app.route('/htmx/pending-approval')
 @login_required
 def htmx_pending_approval():
+    update_overdue_status()
     role = session.get('role', 'user')
     if role not in ('approver', 'admin'):
         return '<div class="alert alert-danger">权限不足</div>'
@@ -932,6 +915,7 @@ def htmx_pending_approval():
 @app.route('/htmx/pending-senior')
 @login_required
 def htmx_pending_senior():
+    update_overdue_status()
     role = session.get('role', 'user')
     if role not in ('senior_approver', 'admin'):
         return '<div class="alert alert-danger">权限不足</div>'
@@ -971,7 +955,7 @@ def htmx_users_list():
 @app.route('/htmx/users/new-form')
 @require_role('admin')
 def htmx_user_new_form():
-    return render_template('_user_form.html', reset_mode=False, error=None, role_map=RM)
+    return render_template('_user_form.html', reset_mode=False, error=None, role_map={'admin': '系统管理员', 'approver': '审核员', 'senior_approver': '上级审核员', 'user': '普通用户'})
 
 
 @app.route('/htmx/users', methods=['POST'])
@@ -982,17 +966,17 @@ def htmx_user_create():
     role = request.form.get('role', 'user')
 
     if not username or not password:
-        return render_template('_user_form.html', reset_mode=False, error='用户名和密码不能为空', role_map=RM)
+        return render_template('_user_form.html', reset_mode=False, error='用户名和密码不能为空', role_map={'admin': '系统管理员', 'approver': '审核员', 'senior_approver': '上级审核员', 'user': '普通用户'})
     if len(password) < 6:
-        return render_template('_user_form.html', reset_mode=False, error='密码至少6位', role_map=RM)
+        return render_template('_user_form.html', reset_mode=False, error='密码至少6位', role_map={'admin': '系统管理员', 'approver': '审核员', 'senior_approver': '上级审核员', 'user': '普通用户'})
     if not re.match(r'^[a-zA-Z0-9_]+$', username):
-        return render_template('_user_form.html', reset_mode=False, error='用户名只能包含字母、数字和下划线', role_map=RM)
+        return render_template('_user_form.html', reset_mode=False, error='用户名只能包含字母、数字和下划线', role_map={'admin': '系统管理员', 'approver': '审核员', 'senior_approver': '上级审核员', 'user': '普通用户'})
 
     conn = get_db()
     existing = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
     if existing:
         conn.close()
-        return render_template('_user_form.html', reset_mode=False, error='用户名已存在', role_map=RM)
+        return render_template('_user_form.html', reset_mode=False, error='用户名已存在', role_map={'admin': '系统管理员', 'approver': '审核员', 'senior_approver': '上级审核员', 'user': '普通用户'})
     conn.execute(
         "INSERT INTO users (username, password_hash, display_name, role) VALUES (?, ?, ?, ?)",
         (username, generate_password_hash(password), request.form.get('display_name', username), role)
@@ -1028,7 +1012,7 @@ def htmx_user_reset_form(user_id):
     if not user:
         return '<div class="alert alert-danger">用户不存在</div>'
     return render_template('_user_form.html', reset_mode=True, user_id=user_id,
-                           username=user['username'], error=None, role_map=RM)
+                           username=user['username'], error=None, role_map={'admin': '系统管理员', 'approver': '审核员', 'senior_approver': '上级审核员', 'user': '普通用户'})
 
 
 @app.route('/htmx/users/<int:user_id>/reset-password', methods=['PUT'])
@@ -1040,7 +1024,7 @@ def htmx_user_reset_password(user_id):
         user = conn.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone()
         conn.close()
         return render_template('_user_form.html', reset_mode=True, user_id=user_id,
-                               username=user['username'] if user else '', error='密码至少6位', role_map=RM)
+                               username=user['username'] if user else '', error='密码至少6位', role_map={'admin': '系统管理员', 'approver': '审核员', 'senior_approver': '上级审核员', 'user': '普通用户'})
     conn = get_db()
     conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                  (generate_password_hash(new_password), user_id))
