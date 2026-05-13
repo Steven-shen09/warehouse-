@@ -51,21 +51,35 @@ python app.py
 
 ## 技术栈
 
-- **后端**：Flask 3.0.0 + SQLite
-- **前端**：Bootstrap 5.3.3（CSS + JS Bundle）、Bootstrap Icons
+- **后端**：Flask 3.0.0 + SQLite（WAL 模式）
+- **前端**：Bootstrap 5.3.3 + HTMX 2.0.4 + Bootstrap Icons
+- **架构**：服务端渲染 HTML 片段，HTMX 驱动交互
 - **认证**：Flask session（服务端会话）
 
 ## 项目结构
 
 ```
 warehouse/
-├── app.py              # Flask 应用入口，含所有 API 路由与业务逻辑
-├── requirements.txt    # Python 依赖
-├── start.bat           # Windows 启动脚本
-├── warehouse.db        # SQLite 数据库文件
+├── app.py                  # Flask 应用入口，含 API 与 HTMX 路由
+├── requirements.txt        # Python 依赖
+├── start.bat               # Windows 启动脚本
+├── warehouse.db            # SQLite 数据库文件
 ├── templates/
-│   └── index.html      # 单页应用前端（HTML + CSS + JavaScript）
-└── image/              # 截图等图片资源
+│   ├── index.html          # 主页面（导航 + 基础框架）
+│   ├── _items_page.html    # 物品列表模板
+│   ├── _item_form.html     # 物品新增/编辑表单
+│   ├── _borrow_form.html   # 借出申请表单
+│   ├── _records_list.html  # 借还记录列表
+│   ├── _pending_list.html  # 待审核列表
+│   ├── _pending_senior.html# 待上级审核列表
+│   ├── _users_list.html    # 用户管理
+│   ├── _user_form.html     # 创建用户/重置密码表单
+│   ├── _return_form.html   # 归还表单
+│   ├── _reject_form.html   # 拒绝原因表单
+│   ├── _approval_history.html# 审批历史
+│   └── _stats_view.html    # 统计概览
+├── image/                  # 截图等图片资源
+└── README.md               # 项目文档
 ```
 
 ## 数据库
