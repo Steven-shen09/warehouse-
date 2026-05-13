@@ -7,6 +7,11 @@
 </div>
 <form hx-put="/htmx/records/{{ record_id }}/return" hx-target="#mainContent" hx-swap="innerHTML">
   <div class="mb-3">
+    <label class="form-label">归还数量</label>
+    <input type="number" class="form-control" name="return_qty" value="{{ max_qty }}" min="1" max="{{ max_qty }}">
+    <div class="form-text">当前借出数量: {{ max_qty }}。输入小于当前数量时将部分归还，剩余物品继续借出。</div>
+  </div>
+  <div class="mb-3">
     <label class="form-label">归还日期</label>
     <input type="date" class="form-control" name="actual_return_date" value="{{ today }}">
   </div>

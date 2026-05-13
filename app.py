@@ -1,7 +1,7 @@
 ﻿import sqlite3
 import os
 import re
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from functools import wraps
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask import Flask, jsonify, render_template, request, session, redirect, url_for
@@ -24,10 +24,10 @@ def set_charset(response):
 @app.template_filter('status_badge')
 def status_badge_filter(status):
     return {
-        '待审核': 'bg-warning text-dark', '待上级审核': 'bg-danger',
-        '借出中': 'bg-primary', '逾期': 'bg-danger',
-        '已归还': 'bg-success', '已拒绝': 'bg-secondary',
-    }.get(status, 'bg-secondary')
+        '待审核': 'badge-pending', '待上级审核': 'badge-senior',
+        '借出中': 'badge-borrowed', '逾期': 'badge-overdue',
+        '已归还': 'badge-returned', '已拒绝': 'badge-rejected',
+    }.get(status, 'badge-rejected')
 
 
 @app.template_filter('role_name')
@@ -41,9 +41,9 @@ def role_name_filter(role):
 @app.template_filter('role_badge')
 def role_badge_filter(role):
     return {
-        'admin': 'bg-danger', 'approver': 'bg-info text-dark',
-        'senior_approver': 'bg-success', 'user': 'bg-warning text-dark',
-    }.get(role, 'bg-secondary')
+        'admin': 'badge-role-admin', 'approver': 'badge-role-approver',
+        'senior_approver': 'badge-role-senior-approver', 'user': 'badge-role-user',
+    }.get(role, 'badge-rejected')
 
 
 APPROVAL_THRESHOLD = 5000  # 金额阈值, 超过此值需要上级审核
@@ -524,8 +524,6 @@ def htmx_borrow_form(item_id):
     available = get_available_quantity(item_id, conn)
     conn.close()
     today = date.today().isoformat()
-    default_return = date.today().isoformat()
-    from datetime import timedelta
     default_return = (date.today() + timedelta(days=7)).isoformat()
     item = {'id': r['id'], 'name': r['name'], 'value': r['value'], 'available_quantity': available}
     return render_template('_borrow_form.html', item=item, today=today, default_return=default_return, error=None)
@@ -637,6 +635,100 @@ def htmx_item_borrow(item_id):
 </script>'''
 
 
+@app.route('/htmx/items/batch-borrow-form')
+@login_required
+def htmx_batch_borrow_form():
+    if session.get('role') != 'user':
+        return '<div class="alert alert-danger">仅普通用户可提交借出申请</div>'
+
+    item_ids = request.args.getlist('item_ids')
+    item_ids = [int(x) for x in item_ids if x.isdigit()]
+    if not item_ids:
+        return '<div class="alert alert-warning">请至少选择一个物品</div>'
+
+    conn = get_db()
+    placeholders = ','.join('?' * len(item_ids))
+    rows = conn.execute(f"SELECT * FROM items WHERE id IN ({placeholders})", item_ids).fetchall()
+    items = []
+    for r in rows:
+        available = get_available_quantity(r['id'], conn)
+        if available > 0:
+            items.append({
+                'id': r['id'], 'name': r['name'],
+                'value': r['value'], 'available_quantity': available,
+                'default_qty': 1,
+            })
+    conn.close()
+
+    if not items:
+        return '<div class="alert alert-warning">所选物品均已无可借数量</div>'
+
+    today_dt = date.today()
+    default_return = (today_dt + timedelta(days=7)).isoformat()
+    return render_template('_batch_borrow_form.html', items=items, today=today_dt.isoformat(), default_return=default_return, error=None)
+
+
+@app.route('/htmx/items/batch-borrow', methods=['POST'])
+@login_required
+def htmx_batch_borrow():
+    if session.get('role') != 'user':
+        return '<div class="alert alert-danger">仅普通用户可提交借出申请</div>'
+
+    item_ids = request.form.getlist('item_ids')
+    borrow_date = request.form.get('borrow_date', '')
+    expected_return = request.form.get('expected_return_date', '')
+    reason = request.form.get('reason', '')
+
+    if not item_ids or not borrow_date or not expected_return:
+        return '<div class="alert alert-danger">请填写完整信息</div>'
+
+    conn = get_db()
+    errors = []
+    created = 0
+
+    for iid_str in item_ids:
+        if not iid_str.isdigit():
+            continue
+        iid = int(iid_str)
+        qty = int(request.form.get(f'qty_{iid}', 1))
+        if qty < 1:
+            continue
+
+        available = get_available_quantity(iid, conn)
+        if qty > available:
+            item = conn.execute("SELECT name FROM items WHERE id = ?", (iid,)).fetchone()
+            errors.append(f'"{item["name"]}" 可用数量不足（当前可用: {available}）')
+            continue
+
+        conn.execute(
+            '''INSERT INTO records (item_id, borrower, contact, quantity,
+               borrow_date, expected_return_date, reason, status, created_by)
+               VALUES (?, ?, ?, ?, ?, ?, ?, '待审核', ?)''',
+            (iid, session.get('display_name', session.get('username')),
+             '', qty, borrow_date, expected_return, reason, session['user_id'])
+        )
+        created += 1
+
+    conn.commit()
+    conn.close()
+
+    if created > 0:
+        msg = f'成功提交 {created} 个借出申请'
+        if errors:
+            msg += '；' + '；'.join(errors)
+        return f'''<script>
+  (function(){{
+    var m = bootstrap.Modal.getInstance(document.getElementById('genericModal'));
+    if(m) m.hide();
+    htmx.ajax('GET', '/htmx/items', {{target:'#mainContent', swap:'innerHTML'}});
+    alert('{msg}');
+  }})();
+</script>'''
+    else:
+        error_html = '；'.join(errors) if errors else '提交失败，请重试'
+        return f'<div class="alert alert-danger">{error_html}</div>'
+
+
 # ==================== HTMX 记录列表 & 操作 ====================
 
 def hx_refresh(url):
@@ -707,13 +799,14 @@ def htmx_records_list():
 @login_required
 def htmx_return_form(record_id):
     conn = get_db()
-    r = conn.execute("SELECT expected_return_date FROM records WHERE id = ?", (record_id,)).fetchone()
+    r = conn.execute("SELECT expected_return_date, quantity FROM records WHERE id = ?", (record_id,)).fetchone()
     conn.close()
     if not r:
         return '<div class="alert alert-danger">记录不存在</div>'
     today = date.today().isoformat()
     return render_template('_return_form.html', record_id=record_id,
-                           expected_date=r['expected_return_date'], today=today, error=None)
+                           expected_date=r['expected_return_date'], today=today, error=None,
+                           max_qty=r['quantity'])
 
 
 @app.route('/htmx/records/<int:record_id>/return', methods=['PUT'])
@@ -722,29 +815,60 @@ def htmx_return_record(record_id):
     data = request.form
     return_date = data.get('actual_return_date', date.today().isoformat())
     return_notes = data.get('return_notes', '')
+    return_qty_str = data.get('return_qty', '')
+
     conn = get_db()
-    conn.execute(
-        "UPDATE records SET actual_return_date = ?, return_notes = ?, status = '已归还' WHERE id = ? AND status IN ('借出中', '逾期')",
-        (return_date, return_notes, record_id)
-    )
-    conn.commit()
-    # 查询计算差值
     record = conn.execute(
-        "SELECT expected_return_date, actual_return_date FROM records WHERE id = ?",
-        (record_id,)
+        "SELECT * FROM records WHERE id = ? AND status IN ('借出中', '逾期')", (record_id,)
     ).fetchone()
+    if not record:
+        conn.close()
+        return '<div class="alert alert-danger">记录不存在或状态不可归还</div>'
+
+    current_qty = record['quantity']
+    return_qty = int(return_qty_str) if return_qty_str and return_qty_str.isdigit() else current_qty
+
+    if return_qty <= 0 or return_qty > current_qty:
+        conn.close()
+        return '<div class="alert alert-danger">无效的归还数量</div>'
+
+    if return_qty >= current_qty:
+        conn.execute(
+            "UPDATE records SET actual_return_date = ?, return_notes = ?, status = '已归还' WHERE id = ?",
+            (return_date, return_notes, record_id)
+        )
+    else:
+        remaining_qty = current_qty - return_qty
+        conn.execute(
+            "UPDATE records SET quantity = ?, return_notes = ? WHERE id = ?",
+            (remaining_qty, return_notes, record_id)
+        )
+        conn.execute(
+            '''INSERT INTO records (item_id, borrower, contact, quantity,
+               borrow_date, expected_return_date, actual_return_date, reason,
+               return_notes, status, created_by)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '已归还', ?)''',
+            (record['item_id'], record['borrower'], record['contact'],
+             return_qty, record['borrow_date'], record['expected_return_date'],
+             return_date, record['reason'], return_notes,
+             record['created_by'])
+        )
+
+    conn.commit()
     conn.close()
+
     expected = record['expected_return_date']
-    actual = record['actual_return_date']
-    expected_date = date.fromisoformat(expected)
-    actual_date = date.fromisoformat(actual)
-    diff_days = (expected_date - actual_date).days
+    actual = return_date
+    expected_date_obj = date.fromisoformat(expected)
+    actual_date_obj = date.fromisoformat(actual)
+    diff_days = (expected_date_obj - actual_date_obj).days
     if diff_days > 0:
         msg = f'物品提前归还，提前了 {diff_days} 天'
     elif diff_days == 0:
         msg = '物品按时归还'
     else:
         msg = f'物品逾期归还，逾期了 {abs(diff_days)} 天'
+
     return f'''<script>
   (function(){{
     var m=bootstrap.Modal.getInstance(document.getElementById('genericModal'));if(m)m.hide();

@@ -8,28 +8,14 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://unpkg.com/htmx.org@2.0.4"></script>
-<style>
-:root{--bs-primary:#667eea;--bs-primary-rgb:102,126,234}
-.btn-primary{--bs-btn-bg:#667eea;--bs-btn-border-color:#667eea;--bs-btn-hover-bg:#5a6fd6;--bs-btn-hover-border-color:#5a6fd6;--bs-btn-active-bg:#4f63c2;--bs-btn-active-border-color:#4f63c2}
-.btn-outline-primary{--bs-btn-color:#667eea;--bs-btn-border-color:#667eea;--bs-btn-hover-bg:#667eea;--bs-btn-hover-border-color:#667eea;--bs-btn-active-bg:#5a6fd6;--bs-btn-active-border-color:#5a6fd6}
-.nav-link{color:#667eea}
-.nav-link.active{color:#667eea!important;font-weight:600}
-.login-bg{background:linear-gradient(135deg,#667eea,#764ba2);min-height:100vh}
-.stat-card{border-left:4px solid #667eea!important;transition:transform .2s}
-.stat-card:hover{transform:translateY(-2px)}
-.stat-card.warning{border-left-color:#faad14!important}
-.stat-card.danger{border-left-color:#ff4d4f!important}
-.stat-card.success{border-left-color:#52c41a!important}
-.empty-state{text-align:center;color:#999;padding:40px 0!important}
-.table th{white-space:nowrap}
-</style>
+<link href="/static/style.css" rel="stylesheet">
 </head>
 <body>
 
 <div id="loginPage" class="login-bg d-flex justify-content-center align-items-center">
   <div class="card shadow-lg p-4" style="width:400px;max-width:90vw;border-radius:16px">
     <div class="text-center mb-3">
-      <i class="bi bi-box-seam display-4" style="color:#667eea"></i>
+      <i class="bi bi-box-seam display-4" style="color:var(--primary)"></i>
       <h4 class="mt-2 mb-1">仓库管理系统</h4>
       <p class="text-muted small">物品借还 · 审批管理</p>
     </div>
@@ -50,7 +36,7 @@
 
 <div id="app" class="d-none">
   <nav class="navbar navbar-light bg-white shadow-sm sticky-top px-3">
-    <span class="navbar-brand mb-0"><i class="bi bi-box-seam me-2" style="color:#667eea"></i>仓库管理系统</span>
+    <span class="navbar-brand mb-0"><i class="bi bi-box-seam me-2" style="color:var(--primary)"></i>仓库管理系统</span>
     <div class="d-flex align-items-center gap-2">
       <span class="badge" id="roleBadge"></span>
       <span class="fw-bold" id="userName"></span>
@@ -78,8 +64,8 @@
 <script>
 var _={q:function(s){return document.querySelector(s)},a:function(s){return document.querySelectorAll(s)}};
 var C=null,R={admin:'系统管理员',approver:'审核员',senior_approver:'上级审核员',user:'普通用户'};
-var RC={admin:'bg-danger',approver:'bg-info text-dark',senior_approver:'bg-success',user:'bg-warning text-dark'};
-var SM={'待审核':'bg-warning text-dark','待上级审核':'bg-danger','借出中':'bg-primary','逾期':'bg-danger','已归还':'bg-success','已拒绝':'bg-secondary'};
+var RC={admin:'badge-role-admin',approver:'badge-role-approver',senior_approver:'badge-role-senior-approver',user:'badge-role-user'};
+var SM={'待审核':'badge-pending','待上级审核':'badge-senior','借出中':'badge-borrowed','逾期':'badge-overdue','已归还':'badge-returned','已拒绝':'badge-rejected'};
 var CT='items';
 var modal=null;
 

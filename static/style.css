@@ -1,0 +1,99 @@
+/* ==============================
+   仓库管理系统 — 颜色系统
+   ============================== */
+
+:root {
+  /* 主色 */
+  --primary:       #4F6EF7;
+  --primary-dark:  #3A56D4;
+  --primary-light: #EEF1FF;
+  --accent:        #7C5CFC;
+
+  /* 状态色 */
+  --status-pending:  #F59E0B;  /* 待审核 */
+  --status-senior:   #F97316;  /* 待上级审核 */
+  --status-borrowed: #3B82F6;  /* 借出中 */
+  --status-overdue:  #EF4444;  /* 逾期 */
+  --status-returned: #22C55E;  /* 已归还 */
+  --status-rejected: #9CA3AF;  /* 已拒绝 */
+
+  /* 角色色 */
+  --role-admin:           #EF4444;
+  --role-approver:        #06B6D4;
+  --role-senior-approver: #22C55E;
+  --role-user:            #F59E0B;
+
+  /* 中性色 */
+  --text:     #1F2937;
+  --text-dim: #6B7280;
+  --border:   #E5E7EB;
+  --bg-page:  #F9FAFB;
+}
+
+/* ===== Bootstrap 主色覆盖 ===== */
+
+.btn-primary {
+  --bs-btn-bg: var(--primary);
+  --bs-btn-border-color: var(--primary);
+  --bs-btn-hover-bg: var(--primary-dark);
+  --bs-btn-hover-border-color: var(--primary-dark);
+  --bs-btn-active-bg: var(--primary-dark);
+  --bs-btn-active-border-color: var(--primary-dark);
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--primary);
+  --bs-btn-border-color: var(--primary);
+  --bs-btn-hover-bg: var(--primary);
+  --bs-btn-hover-border-color: var(--primary);
+  --bs-btn-active-bg: var(--primary-dark);
+  --bs-btn-active-border-color: var(--primary-dark);
+}
+.text-primary { color: var(--primary) !important; }
+.bg-primary { background-color: var(--primary) !important; }
+
+/* ===== 状态徽章 ===== */
+
+.badge-pending  { background-color: var(--status-pending);  color: #fff; }
+.badge-senior   { background-color: var(--status-senior);   color: #fff; }
+.badge-borrowed { background-color: var(--status-borrowed); color: #fff; }
+.badge-overdue  { background-color: var(--status-overdue);  color: #fff; }
+.badge-returned { background-color: var(--status-returned); color: #fff; }
+.badge-rejected { background-color: var(--status-rejected); color: #fff; }
+
+/* ===== 角色徽章 ===== */
+
+.badge-role-admin           { background-color: var(--role-admin);           color: #fff; }
+.badge-role-approver        { background-color: var(--role-approver);        color: #fff; }
+.badge-role-senior-approver { background-color: var(--role-senior-approver); color: #fff; }
+.badge-role-user            { background-color: var(--role-user);            color: #fff; }
+
+/* ===== 导航 ===== */
+
+.nav-link          { color: var(--primary); }
+.nav-link.active   { color: var(--primary) !important; font-weight: 600; }
+
+/* ===== 登录页 ===== */
+
+.login-bg {
+  background: linear-gradient(135deg, var(--primary), var(--accent));
+  min-height: 100vh;
+}
+
+/* ===== 统计卡片 ===== */
+
+.stat-card {
+  border-left: 4px solid var(--primary) !important;
+  transition: transform .2s;
+}
+.stat-card:hover { transform: translateY(-2px); }
+.stat-card.warning { border-left-color: var(--status-pending)  !important; }
+.stat-card.danger  { border-left-color: var(--status-overdue)  !important; }
+.stat-card.success { border-left-color: var(--status-returned) !important; }
+
+/* ===== 空状态 ===== */
+
+.empty-state { text-align: center; color: var(--text-dim); padding: 40px 0 !important; }
+
+/* ===== 表格 ===== */
+
+.table th { white-space: nowrap; }
