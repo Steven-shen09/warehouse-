@@ -1,0 +1,55 @@
+<div class="card shadow-sm">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <h5 class="mb-0">用户管理</h5>
+    <button class="btn btn-primary btn-sm" hx-get="/htmx/users/new-form" hx-target="#genericModalBody" hx-swap="innerHTML"
+            data-bs-toggle="modal" data-bs-target="#genericModal">
+      <i class="bi bi-plus-lg"></i> 创建用户
+    </button>
+  </div>
+  <div class="card-body">
+    <div class="table-responsive">
+      <table class="table table-striped table-hover align-middle">
+        <thead class="table-light">
+          <tr><th>ID</th><th>用户名</th><th>显示名</th><th>角色</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+          {% if users %}
+          {% for u in users %}
+          <tr>
+            <td>{{ u.id }}</td>
+            <td><strong>{{ u.username | e }}</strong></td>
+            <td>{{ u.display_name | e }}</td>
+            <td><span class="badge {{ u.role | role_badge }}">{{ u.role | role_name }}</span></td>
+            <td>
+              {% if u.is_active %}
+              <span class="text-success"><i class="bi bi-check-circle"></i> 正常</span>
+              {% else %}
+              <span class="text-danger"><i class="bi bi-x-circle"></i> 已停用</span>
+              {% endif %}
+            </td>
+            <td class="text-nowrap">{{ u.created_at }}</td>
+            <td>
+              <div class="btn-group btn-group-sm">
+                <button class="btn btn-{{ 'outline-danger' if u.is_active else 'outline-success' }}"
+                        hx-put="/htmx/users/{{ u.id }}/toggle" hx-target="#mainContent" hx-swap="innerHTML"
+                        hx-confirm="{{ '确定停用该用户吗？' if u.is_active else '确定启用该用户吗？' }}"
+                        {{ 'disabled' if u.id == current_user_id }}>
+                  {{ '停用' if u.is_active else '启用' }}
+                </button>
+                <button class="btn btn-outline-warning"
+                        hx-get="/htmx/users/{{ u.id }}/reset-form" hx-target="#genericModalBody" hx-swap="innerHTML"
+                        data-bs-toggle="modal" data-bs-target="#genericModal">
+                  <i class="bi bi-key"></i> 重置
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          {% else %}
+          <tr><td colspan="7" class="empty-state">暂无用户</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

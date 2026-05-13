@@ -1,0 +1,45 @@
+{% if error %}
+<div class="alert alert-danger py-2">{{ error }}</div>
+{% endif %}
+<h5>{{ '重置密码' if reset_mode else '创建用户' }}</h5>
+<form {% if reset_mode %}
+      hx-put="/htmx/users/{{ user_id }}/reset-password"
+      {% else %}
+      hx-post="/htmx/users"
+      {% endif %}
+      hx-target="#genericModalBody" hx-swap="innerHTML">
+  {% if reset_mode %}
+  <div class="mb-3">
+    <label class="form-label">用户: <strong>{{ username | e }}</strong></label>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">新密码 *（至少6位）</label>
+    <input type="password" class="form-control" name="new_password" value="123456" required minlength="6">
+  </div>
+  {% else %}
+  <div class="mb-3">
+    <label class="form-label">用户名 *</label>
+    <input class="form-control" name="username" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">密码 *（至少6位）</label>
+    <input type="password" class="form-control" name="password" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">显示名</label>
+    <input class="form-control" name="display_name">
+  </div>
+  <div class="mb-3">
+    <label class="form-label">角色 *</label>
+    <select class="form-select" name="role">
+      {% for k, v in role_map.items() %}
+      <option value="{{ k }}">{{ v }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+  <div class="d-flex justify-content-end gap-2">
+    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+    <button type="submit" class="btn btn-primary">{{ '确认重置' if reset_mode else '确认创建' }}</button>
+  </div>
+</form>

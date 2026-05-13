@@ -1,0 +1,32 @@
+{% if error %}
+<div class="alert alert-danger py-2">{{ error }}</div>
+{% endif %}
+<form hx-post="/htmx/items/{{ item.id }}/borrow" hx-target="#genericModalBody" hx-swap="innerHTML">
+  <p class="text-muted small">可用: {{ item.available_quantity }} | 单价: ¥{{ '%.2f' | format(item.value) }}</p>
+  <input type="hidden" name="item_id" value="{{ item.id }}">
+  <div class="mb-3">
+    <label class="form-label">借出数量 *</label>
+    <input type="number" class="form-control" name="quantity" value="1" min="1" max="{{ item.available_quantity }}" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">联系方式</label>
+    <input class="form-control" name="contact">
+  </div>
+  <div class="mb-3">
+    <label class="form-label">借出日期 *</label>
+    <input type="date" class="form-control" name="borrow_date" value="{{ today }}" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">预计归还日期 *</label>
+    <input type="date" class="form-control" name="expected_return_date" value="{{ default_return }}" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">借出原因</label>
+    <textarea class="form-control" name="reason" rows="2"></textarea>
+  </div>
+  <p class="text-muted small">预计总金额: ¥{{ '%.2f' | format(item.value) }}{{ ' (需上级审核)' if item.value >= 5000 else '' }}</p>
+  <div class="d-flex justify-content-end gap-2">
+    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+    <button type="submit" class="btn btn-primary">提交申请</button>
+  </div>
+</form>

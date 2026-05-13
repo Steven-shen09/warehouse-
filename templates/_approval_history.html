@@ -1,0 +1,25 @@
+<h5>审批记录 #{{ record_id }}</h5>
+{% if approvals %}
+<table class="table table-sm table-bordered">
+  <thead class="table-light">
+    <tr><th>审批人</th><th>角色</th><th>级别</th><th>动作</th><th>备注</th><th>时间</th></tr>
+  </thead>
+  <tbody>
+    {% for a in approvals %}
+    <tr>
+      <td>{{ a.approver_name | e }}</td>
+      <td>{{ a.approver_role | role_name }}</td>
+      <td>{{ '一级' if a.level == 'first' else '二级' }}</td>
+      <td><span class="badge rounded-pill {{ 'bg-success' if a.action == 'approved' else 'bg-danger' }}">{{ '通过' if a.action == 'approved' else '拒绝' }}</span></td>
+      <td>{{ a.comment | e if a.comment else '-' }}</td>
+      <td class="text-nowrap">{{ a.created_at }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="text-muted">暂无审批记录</p>
+{% endif %}
+<div class="d-flex justify-content-end">
+  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+</div>

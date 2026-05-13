@@ -1,0 +1,50 @@
+<div class="card shadow-sm">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <h5 class="mb-0">⏳ 待审核申请</h5>
+    <button class="btn btn-outline-secondary btn-sm" hx-get="/htmx/pending-approval" hx-target="#mainContent" hx-swap="innerHTML">
+      <i class="bi bi-arrow-repeat"></i> 刷新
+    </button>
+  </div>
+  <div class="card-body">
+    <div class="table-responsive">
+      <table class="table table-striped table-hover align-middle">
+        <thead class="table-light">
+          <tr><th>ID</th><th>申请人</th><th>物品</th><th>分类</th><th>数量</th><th>单价</th><th>总金额</th><th>借出日期</th><th>预计归还</th><th>原因</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+          {% if records %}
+          {% for r in records %}
+          {% set tv = (r.item_value or 0) * r.quantity %}
+          {% set ns = tv >= 5000 %}
+          <tr>
+            <td>{{ r.id }}</td>
+            <td>{{ r.borrower | e }}</td>
+            <td>{{ r.item_name | e }}</td>
+            <td>{{ r.item_category | e if r.item_category else '-' }}</td>
+            <td>{{ r.quantity }}</td>
+            <td>¥{{ '%.2f' | format(r.item_value or 0) }}</td>
+            <td><strong class="{{ 'text-danger' if ns }}">¥{{ '%.2f' | format(tv) }}</strong>{% if ns %} <span class="text-muted small">需上级</span>{% endif %}</td>
+            <td class="text-nowrap">{{ r.borrow_date }}</td>
+            <td class="text-nowrap">{{ r.expected_return_date }}</td>
+            <td>{{ r.reason | e if r.reason else '-' }}</td>
+            <td>
+              <div class="btn-group btn-group-sm">
+                <button class="btn btn-success" hx-put="/htmx/records/{{ r.id }}/approve" hx-target="#mainContent" hx-swap="innerHTML" hx-confirm="确认通过该申请吗？">
+                  ✅ 通过
+                </button>
+                <button class="btn btn-danger" hx-get="/htmx/records/{{ r.id }}/reject-form?level=first&from=pending-approval" hx-target="#genericModalBody" hx-swap="innerHTML"
+                        data-bs-toggle="modal" data-bs-target="#genericModal">
+                  ❌ 拒绝
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          {% else %}
+          <tr><td colspan="11" class="empty-state">暂无待审核申请 🎉</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

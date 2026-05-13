@@ -1,0 +1,43 @@
+<h5 class="mb-3">📊 统计概览</h5>
+<div class="row g-3">
+  <div class="col-sm-6 col-lg">
+    <div class="card stat-card text-center">
+      <div class="card-body">
+        <div class="fs-2 fw-bold" style="color:#667eea">{{ stats.total_items }}</div>
+        <div class="text-muted small">物品种类</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg">
+    <div class="card stat-card warning text-center">
+      <div class="card-body">
+        <div class="fs-2 fw-bold" style="color:#faad14">{{ stats.total_borrowed }}</div>
+        <div class="text-muted small">借出中数量</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg">
+    <div class="card stat-card danger text-center">
+      <div class="card-body">
+        <div class="fs-2 fw-bold" style="color:#ff4d4f">{{ stats.total_overdue }}</div>
+        <div class="text-muted small">逾期记录</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg">
+    <div class="card stat-card text-center">
+      <div class="card-body">
+        <div class="fs-2 fw-bold" style="color:#667eea">{{ stats.total_pending }}</div>
+        <div class="text-muted small">待审核</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg">
+    <div class="card stat-card success text-center">
+      <div class="card-body">
+        <div class="fs-2 fw-bold" style="color:#52c41a">{{ stats.total_returned }}</div>
+        <div class="text-muted small">已归还记录</div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -18,6 +18,40 @@ def set_charset(response):
         response.headers['Content-Type'] = ct + '; charset=utf-8'
     return response
 
+
+# ==================== Jinja2 模板过滤器 ====================
+
+@app.template_filter('status_badge')
+def status_badge_filter(status):
+    return {
+        '待审核': 'bg-warning text-dark', '待上级审核': 'bg-danger',
+        '借出中': 'bg-primary', '逾期': 'bg-danger',
+        '已归还': 'bg-success', '已拒绝': 'bg-secondary',
+    }.get(status, 'bg-secondary')
+
+
+@app.template_filter('role_name')
+def role_name_filter(role):
+    return {
+        'admin': '系统管理员', 'approver': '审核员',
+        'senior_approver': '上级审核员', 'user': '普通用户',
+    }.get(role, role)
+
+
+@app.template_filter('role_badge')
+def role_badge_filter(role):
+    return {
+        'admin': 'bg-danger', 'approver': 'bg-info text-dark',
+        'senior_approver': 'bg-success', 'user': 'bg-warning text-dark',
+    }.get(role, 'bg-secondary')
+
+
+SM = {'待审核': 'bg-warning text-dark', '待上级审核': 'bg-danger',
+      '借出中': 'bg-primary', '逾期': 'bg-danger',
+      '已归还': 'bg-success', '已拒绝': 'bg-secondary'}
+RM = {'admin': '系统管理员', 'approver': '审核员', 'senior_approver': '上级审核员', 'user': '普通用户'}
+RBM = {'admin': 'bg-danger', 'approver': 'bg-info text-dark', 'senior_approver': 'bg-success', 'user': 'bg-warning text-dark'}
+
 APPROVAL_THRESHOLD = 5000  # 金额阈值, 超过此值需要上级审核
 
 # ==================== 数据库 ====================
@@ -416,6 +450,651 @@ def delete_item(item_id):
     conn.commit()
     conn.close()
     return jsonify({'message': '删除成功'})
+
+
+# ==================== HTMX 路由（服务端渲染） ====================
+
+def close_and_refresh():
+    """返回一个脚本片段：关闭模态框并刷新物品列表"""
+    return '''<script>
+  (function(){
+    var m = bootstrap.Modal.getInstance(document.getElementById('genericModal'));
+    if(m) m.hide();
+    htmx.ajax('GET', '/htmx/items', {target:'#mainContent', swap:'innerHTML'});
+  })();
+</script>'''
+
+
+@app.route('/htmx/items')
+@login_required
+def htmx_items_list():
+    keyword = request.args.get('keyword', '').strip()
+    category = request.args.get('category', '').strip()
+    role = session.get('role', 'user')
+    can_edit = role in ('admin', 'approver', 'senior_approver')
+    is_user = role == 'user'
+
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM items ORDER BY created_at DESC").fetchall()
+    items = []
+    cats = set()
+    total_qty = 0
+    available_total = 0
+    for r in rows:
+        available = get_available_quantity(r['id'], conn)
+        items.append({
+            'id': r['id'], 'name': r['name'], 'category': r['category'],
+            'location': r['location'], 'total_quantity': r['total_quantity'],
+            'value': r['value'], 'available_quantity': available,
+            'created_at': r['created_at'],
+        })
+        if r['category']:
+            cats.add(r['category'])
+        total_qty += r['total_quantity']
+        available_total += available
+    conn.close()
+
+    # 筛选
+    if keyword:
+        kw = keyword.lower()
+        items = [i for i in items if kw in i['name'].lower()]
+    if category:
+        items = [i for i in items if i['category'] == category]
+
+    borrowed = total_qty - available_total
+    stats = {'total': len(items), 'total_qty': total_qty, 'available': available_total, 'borrowed': borrowed}
+
+    return render_template('_items_page.html',
+                           items=items, categories=sorted(cats),
+                           can_edit=can_edit, is_user=is_user, stats=stats)
+
+
+@app.route('/htmx/items/new')
+@login_required
+def htmx_item_new_form():
+    return render_template('_item_form.html', item=None, error=None)
+
+
+@app.route('/htmx/items/<int:item_id>/edit')
+@login_required
+def htmx_item_edit_form(item_id):
+    conn = get_db()
+    r = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+    conn.close()
+    if not r:
+        return '<div class="alert alert-danger">物品不存在</div>'
+    item = {
+        'id': r['id'], 'name': r['name'], 'category': r['category'],
+        'location': r['location'], 'total_quantity': r['total_quantity'], 'value': r['value'],
+    }
+    return render_template('_item_form.html', item=item, error=None)
+
+
+@app.route('/htmx/items/<int:item_id>/borrow')
+@login_required
+def htmx_borrow_form(item_id):
+    conn = get_db()
+    r = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+    if not r:
+        conn.close()
+        return '<div class="alert alert-danger">物品不存在</div>'
+    available = get_available_quantity(item_id, conn)
+    conn.close()
+    today = date.today().isoformat()
+    default_return = date.today().isoformat()
+    from datetime import timedelta
+    default_return = (date.today() + timedelta(days=7)).isoformat()
+    item = {'id': r['id'], 'name': r['name'], 'value': r['value'], 'available_quantity': available}
+    return render_template('_borrow_form.html', item=item, today=today, default_return=default_return, error=None)
+
+
+@app.route('/htmx/items', methods=['POST'])
+@login_required
+def htmx_item_create():
+    role = session.get('role', 'user')
+    if role not in ('admin', 'approver', 'senior_approver'):
+        return '<div class="alert alert-danger">权限不足</div>'
+
+    name = request.form.get('name', '').strip()
+    if not name:
+        return render_template('_item_form.html', item=None, error='物品名称不能为空')
+
+    conn = get_db()
+    conn.execute(
+        "INSERT INTO items (name, category, location, total_quantity, value) VALUES (?, ?, ?, ?, ?)",
+        (name, request.form.get('category', ''), request.form.get('location', ''),
+         int(request.form.get('total_quantity', 1)), float(request.form.get('value', 0)))
+    )
+    conn.commit()
+    conn.close()
+    return close_and_refresh()
+
+
+@app.route('/htmx/items/<int:item_id>', methods=['PUT'])
+@login_required
+def htmx_item_update(item_id):
+    role = session.get('role', 'user')
+    if role not in ('admin', 'approver', 'senior_approver'):
+        return '<div class="alert alert-danger">权限不足</div>'
+
+    name = request.form.get('name', '').strip()
+    if not name:
+        return '<div class="alert alert-danger">物品名称不能为空</div>'
+
+    conn = get_db()
+    conn.execute(
+        "UPDATE items SET name=?, category=?, location=?, total_quantity=?, value=? WHERE id=?",
+        (name, request.form.get('category', ''), request.form.get('location', ''),
+         int(request.form.get('total_quantity', 1)), float(request.form.get('value', 0)), item_id)
+    )
+    conn.commit()
+    conn.close()
+    return close_and_refresh()
+
+
+@app.route('/htmx/items/<int:item_id>', methods=['DELETE'])
+@login_required
+def htmx_item_delete(item_id):
+    role = session.get('role', 'user')
+    if role not in ('admin', 'approver', 'senior_approver'):
+        return '<div class="text-danger">权限不足</div>'
+
+    conn = get_db()
+    active = conn.execute(
+        "SELECT COUNT(*) FROM records WHERE item_id = ? AND status IN ('借出中', '逾期', '待审核', '待上级审核')",
+        (item_id,)
+    ).fetchone()[0]
+    if active > 0:
+        conn.close()
+        return '<div class="alert alert-danger">该物品有未归还或待审核的记录，无法删除</div>'
+    conn.execute("DELETE FROM items WHERE id = ?", (item_id,))
+    conn.commit()
+    conn.close()
+    return htmx_items_list()  # 刷新列表
+
+
+@app.route('/htmx/items/<int:item_id>/borrow', methods=['POST'])
+@login_required
+def htmx_item_borrow(item_id):
+    if session.get('role') != 'user':
+        return '<div class="alert alert-danger">仅普通用户可提交借出申请</div>'
+
+    quantity = int(request.form.get('quantity', 0))
+    borrow_date = request.form.get('borrow_date', '')
+    expected_return = request.form.get('expected_return_date', '')
+
+    if quantity < 1 or not borrow_date or not expected_return:
+        return '<div class="alert alert-danger">请填写完整信息</div>'
+
+    conn = get_db()
+    available = get_available_quantity(item_id, conn)
+    if quantity > available:
+        conn.close()
+        return f'<div class="alert alert-danger">可用数量不足（当前可用: {available}）</div>'
+
+    conn.execute(
+        '''INSERT INTO records (item_id, borrower, contact, quantity,
+           borrow_date, expected_return_date, reason, status, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, '待审核', ?)''',
+        (item_id, session.get('display_name', session.get('username')),
+         request.form.get('contact', ''), quantity,
+         borrow_date, expected_return,
+         request.form.get('reason', ''), session['user_id'])
+    )
+    conn.commit()
+    conn.close()
+
+    return '''<script>
+  (function(){
+    var m = bootstrap.Modal.getInstance(document.getElementById('genericModal'));
+    if(m) m.hide();
+    htmx.ajax('GET', '/htmx/items', {target:'#mainContent', swap:'innerHTML'});
+    alert('申请已提交，请等待审核');
+  })();
+</script>'''
+
+
+# ==================== HTMX 记录列表 & 操作 ====================
+
+def hx_refresh(url):
+    """返回关闭模态框并刷新目标URL的脚本"""
+    return f'<script>(function(){{var m=bootstrap.Modal.getInstance(document.getElementById("genericModal"));if(m)m.hide();htmx.ajax("GET","{url}",{{target:"#mainContent",swap:"innerHTML"}});}})()</script>'
+
+
+@app.route('/htmx/records')
+@login_required
+def htmx_records_list():
+    keyword = request.args.get('keyword', '').strip()
+    status_filter = request.args.get('status', '').strip()
+    mode = request.args.get('mode', '')  # 'my' 表示查看自己的记录
+
+    role = session.get('role', 'user')
+    is_my = mode == 'my' or role == 'user'
+    can_approve_first = role in ('approver', 'admin')
+    can_approve_second = role in ('senior_approver', 'admin')
+    can_return = role in ('admin', 'approver', 'senior_approver')
+    is_admin = role == 'admin'
+
+    sql = '''SELECT r.*, i.name as item_name, i.category as item_category, i.value as item_value
+             FROM records r JOIN items i ON r.item_id = i.id WHERE 1=1'''
+    params = []
+
+    if role == 'user':
+        sql += ' AND r.created_by = ?'
+        params.append(session['user_id'])
+    if status_filter:
+        sql += ' AND r.status = ?'
+        params.append(status_filter)
+    if keyword:
+        sql += ' AND (i.name LIKE ? OR r.borrower LIKE ? OR r.reason LIKE ?)'
+        like = f'%{keyword}%'
+        params.extend([like, like, like])
+
+    sql += ' ORDER BY r.created_at DESC'
+
+    conn = get_db()
+    rows = conn.execute(sql, params).fetchall()
+    conn.close()
+
+    records = [{
+        'id': r['id'], 'item_id': r['item_id'], 'item_name': r['item_name'],
+        'item_category': r['item_category'], 'item_value': r['item_value'],
+        'borrower': r['borrower'], 'contact': r['contact'],
+        'quantity': r['quantity'], 'borrow_date': r['borrow_date'],
+        'expected_return_date': r['expected_return_date'],
+        'actual_return_date': r['actual_return_date'],
+        'reason': r['reason'], 'status': r['status'],
+        'return_notes': r['return_notes'], 'created_by': r['created_by'],
+        'created_at': r['created_at'],
+    } for r in rows]
+
+    all_status = ['待审核', '待上级审核', '借出中', '逾期', '已归还', '已拒绝']
+    url = f'/htmx/records?keyword={keyword}&status={status_filter}'
+    if is_my and role == 'user':
+        url = f'/htmx/records?mode=my&keyword={keyword}&status={status_filter}'
+
+    return render_template('_records_list.html', records=records, is_my=is_my or role == 'user',
+                           all_status=all_status, cur_status=status_filter, keyword=keyword, url=url,
+                           can_approve_first=can_approve_first, can_approve_second=can_approve_second,
+                           can_return=can_return, is_admin=is_admin)
+
+
+@app.route('/htmx/records/<int:record_id>/return-form')
+@login_required
+def htmx_return_form(record_id):
+    conn = get_db()
+    r = conn.execute("SELECT expected_return_date FROM records WHERE id = ?", (record_id,)).fetchone()
+    conn.close()
+    if not r:
+        return '<div class="alert alert-danger">记录不存在</div>'
+    today = date.today().isoformat()
+    return render_template('_return_form.html', record_id=record_id,
+                           expected_date=r['expected_return_date'], today=today, error=None)
+
+
+@app.route('/htmx/records/<int:record_id>/return', methods=['PUT'])
+@require_role('admin', 'approver', 'senior_approver')
+def htmx_return_record(record_id):
+    data = request.form
+    return_date = data.get('actual_return_date', date.today().isoformat())
+    return_notes = data.get('return_notes', '')
+    conn = get_db()
+    conn.execute(
+        "UPDATE records SET actual_return_date = ?, return_notes = ?, status = '已归还' WHERE id = ? AND status IN ('借出中', '逾期')",
+        (return_date, return_notes, record_id)
+    )
+    conn.commit()
+    # 查询计算差值
+    record = conn.execute(
+        "SELECT expected_return_date, actual_return_date FROM records WHERE id = ?",
+        (record_id,)
+    ).fetchone()
+    conn.close()
+    if not record:
+        return hx_refresh('/htmx/records')
+    expected = record['expected_return_date']
+    actual = record['actual_return_date']
+    expected_date = date.fromisoformat(expected)
+    actual_date = date.fromisoformat(actual)
+    diff_days = (expected_date - actual_date).days
+    if diff_days > 0:
+        msg = f'物品提前归还，提前了 {diff_days} 天'
+    elif diff_days == 0:
+        msg = '物品按时归还'
+    else:
+        msg = f'物品逾期归还，逾期了 {abs(diff_days)} 天'
+    return f'''<script>
+  (function(){{
+    var m=bootstrap.Modal.getInstance(document.getElementById('genericModal'));if(m)m.hide();
+    alert('{msg}');
+    htmx.ajax('GET','/htmx/records',{{target:'#mainContent',swap:'innerHTML'}});
+  }})();
+</script>'''
+
+
+@app.route('/htmx/records/<int:record_id>/approve', methods=['PUT'])
+@require_role('approver', 'admin')
+def htmx_approve_first(record_id):
+    conn = get_db()
+    record = conn.execute("SELECT r.*, i.value FROM records r JOIN items i ON r.item_id = i.id WHERE r.id = ?", (record_id,)).fetchone()
+    if not record:
+        conn.close()
+        return '<div class="alert alert-danger">记录不存在</div>'
+    if record['status'] != '待审核':
+        conn.close()
+        return '<div class="alert alert-danger">该记录当前状态不可审批</div>'
+    conn.execute(
+        "INSERT INTO approvals (record_id, approver_id, level, action, comment) VALUES (?, ?, 'first', 'approved', '')",
+        (record_id, session['user_id'])
+    )
+    total_value = (record['value'] or 0) * record['quantity']
+    if total_value >= 5000:
+        conn.execute("UPDATE records SET status = '待上级审核' WHERE id = ?", (record_id,))
+        conn.commit()
+        conn.close()
+        msg = f'已通过初审，总金额 ¥{total_value:.2f} ≥ 5000，需上级审核'
+    else:
+        conn.execute("UPDATE records SET status = '借出中' WHERE id = ?", (record_id,))
+        conn.commit()
+        conn.close()
+        msg = '审批通过，物品已借出'
+    return f'''<script>
+  (function(){{
+    alert('{msg}');
+    htmx.ajax('GET','/htmx/pending-approval',{{target:'#mainContent',swap:'innerHTML'}});
+  }})();
+</script>'''
+
+
+@app.route('/htmx/records/<int:record_id>/senior-approve', methods=['PUT'])
+@require_role('senior_approver', 'admin')
+def htmx_approve_second(record_id):
+    conn = get_db()
+    record = conn.execute("SELECT * FROM records WHERE id = ?", (record_id,)).fetchone()
+    if not record:
+        conn.close()
+        return '<div class="alert alert-danger">记录不存在</div>'
+    if record['status'] != '待上级审核':
+        conn.close()
+        return '<div class="alert alert-danger">该记录当前状态不可审批</div>'
+    conn.execute(
+        "INSERT INTO approvals (record_id, approver_id, level, action, comment) VALUES (?, ?, 'second', 'approved', '')",
+        (record_id, session['user_id'])
+    )
+    conn.execute("UPDATE records SET status = '借出中' WHERE id = ?", (record_id,))
+    conn.commit()
+    conn.close()
+    return '''<script>
+  (function(){
+    alert('上级审批通过，物品已借出');
+    htmx.ajax('GET','/htmx/pending-senior',{target:'#mainContent',swap:'innerHTML'});
+  })();
+</script>'''
+
+
+@app.route('/htmx/records/<int:record_id>/reject', methods=['PUT'])
+@require_role('approver', 'senior_approver', 'admin')
+def htmx_reject_record(record_id):
+    level = request.args.get('level', 'first')
+    from_page = request.args.get('from', 'records')
+    comment = request.form.get('comment', '')
+    role = session.get('role', 'user')
+
+    if level == 'second' and role not in ('senior_approver', 'admin'):
+        return '<div class="alert alert-danger">权限不足</div>'
+    if level == 'first' and role not in ('approver', 'admin'):
+        return '<div class="alert alert-danger">权限不足</div>'
+
+    conn = get_db()
+    record = conn.execute("SELECT * FROM records WHERE id = ?", (record_id,)).fetchone()
+    if not record:
+        conn.close()
+        return '<div class="alert alert-danger">记录不存在</div>'
+    expected_status = '待上级审核' if level == 'second' else '待审核'
+    if record['status'] != expected_status:
+        conn.close()
+        return '<div class="alert alert-danger">该记录当前状态不可拒绝</div>'
+
+    conn.execute(
+        "INSERT INTO approvals (record_id, approver_id, level, action, comment) VALUES (?, ?, ?, 'rejected', ?)",
+        (record_id, session['user_id'], level, comment)
+    )
+    conn.execute("UPDATE records SET status = '已拒绝' WHERE id = ?", (record_id,))
+    conn.commit()
+    conn.close()
+
+    refresh_map = {'pending-approval': '/htmx/pending-approval', 'pending-senior': '/htmx/pending-senior'}
+    refresh_url = refresh_map.get(from_page, '/htmx/records')
+    return hx_refresh(refresh_url)
+
+
+@app.route('/htmx/records/<int:record_id>/reject-form')
+@login_required
+def htmx_reject_form(record_id):
+    level = request.args.get('level', 'first')
+    from_page = request.args.get('from', 'records')
+    return render_template('_reject_form.html', record_id=record_id, level=level, from_page=from_page, error=None)
+
+
+@app.route('/htmx/records/<int:record_id>/approvals')
+@login_required
+def htmx_approval_history(record_id):
+    conn = get_db()
+    rows = conn.execute('''
+        SELECT a.*, u.display_name as approver_name, u.role as approver_role
+        FROM approvals a JOIN users u ON a.approver_id = u.id
+        WHERE a.record_id = ? ORDER BY a.created_at ASC
+    ''', (record_id,)).fetchall()
+    conn.close()
+    approvals = [{
+        'id': r['id'], 'record_id': r['record_id'],
+        'approver_id': r['approver_id'], 'approver_name': r['approver_name'],
+        'approver_role': r['approver_role'], 'level': r['level'],
+        'action': r['action'], 'comment': r['comment'],
+        'created_at': r['created_at'],
+    } for r in rows]
+    return render_template('_approval_history.html', record_id=record_id, approvals=approvals)
+
+
+@app.route('/htmx/records/<int:record_id>', methods=['DELETE'])
+@require_role('admin')
+def htmx_delete_record(record_id):
+    conn = get_db()
+    conn.execute("DELETE FROM records WHERE id = ?", (record_id,))
+    conn.commit()
+    conn.close()
+    return hx_refresh('/htmx/records')
+
+
+@app.route('/htmx/pending-approval')
+@login_required
+def htmx_pending_approval():
+    role = session.get('role', 'user')
+    if role not in ('approver', 'admin'):
+        return '<div class="alert alert-danger">权限不足</div>'
+    conn = get_db()
+    rows = conn.execute('''
+        SELECT r.*, i.name as item_name, i.category as item_category, i.value as item_value
+        FROM records r JOIN items i ON r.item_id = i.id
+        WHERE r.status = '待审核' ORDER BY r.created_at ASC
+    ''').fetchall()
+    conn.close()
+    records = [{
+        'id': r['id'], 'borrower': r['borrower'],
+        'item_name': r['item_name'], 'item_category': r['item_category'],
+        'item_value': r['item_value'], 'quantity': r['quantity'],
+        'borrow_date': r['borrow_date'], 'expected_return_date': r['expected_return_date'],
+        'reason': r['reason'], 'status': r['status'],
+    } for r in rows]
+    return render_template('_pending_list.html', records=records)
+
+
+@app.route('/htmx/pending-senior')
+@login_required
+def htmx_pending_senior():
+    role = session.get('role', 'user')
+    if role not in ('senior_approver', 'admin'):
+        return '<div class="alert alert-danger">权限不足</div>'
+    conn = get_db()
+    rows = conn.execute('''
+        SELECT r.*, i.name as item_name, i.value as item_value
+        FROM records r JOIN items i ON r.item_id = i.id
+        WHERE r.status = '待上级审核' ORDER BY r.created_at ASC
+    ''').fetchall()
+    conn.close()
+    records = [{
+        'id': r['id'], 'borrower': r['borrower'],
+        'item_name': r['item_name'], 'item_value': r['item_value'],
+        'quantity': r['quantity'],
+        'borrow_date': r['borrow_date'], 'expected_return_date': r['expected_return_date'],
+        'reason': r['reason'], 'status': r['status'],
+    } for r in rows]
+    return render_template('_pending_senior.html', records=records)
+
+
+# ==================== HTMX 用户管理 ====================
+
+@app.route('/htmx/users')
+@require_role('admin')
+def htmx_users_list():
+    conn = get_db()
+    rows = conn.execute("SELECT id, username, display_name, role, is_active, created_at FROM users ORDER BY created_at DESC").fetchall()
+    conn.close()
+    users = [{
+        'id': r['id'], 'username': r['username'],
+        'display_name': r['display_name'], 'role': r['role'],
+        'is_active': r['is_active'], 'created_at': r['created_at'],
+    } for r in rows]
+    return render_template('_users_list.html', users=users, current_user_id=session['user_id'])
+
+
+@app.route('/htmx/users/new-form')
+@require_role('admin')
+def htmx_user_new_form():
+    return render_template('_user_form.html', reset_mode=False, error=None, role_map=RM)
+
+
+@app.route('/htmx/users', methods=['POST'])
+@require_role('admin')
+def htmx_user_create():
+    username = request.form.get('username', '').strip()
+    password = request.form.get('password', '')
+    role = request.form.get('role', 'user')
+
+    if not username or not password:
+        return render_template('_user_form.html', reset_mode=False, error='用户名和密码不能为空', role_map=RM)
+    if len(password) < 6:
+        return render_template('_user_form.html', reset_mode=False, error='密码至少6位', role_map=RM)
+    if not re.match(r'^[a-zA-Z0-9_]+$', username):
+        return render_template('_user_form.html', reset_mode=False, error='用户名只能包含字母、数字和下划线', role_map=RM)
+
+    conn = get_db()
+    existing = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
+    if existing:
+        conn.close()
+        return render_template('_user_form.html', reset_mode=False, error='用户名已存在', role_map=RM)
+    conn.execute(
+        "INSERT INTO users (username, password_hash, display_name, role) VALUES (?, ?, ?, ?)",
+        (username, generate_password_hash(password), request.form.get('display_name', username), role)
+    )
+    conn.commit()
+    conn.close()
+    return hx_refresh('/htmx/users')
+
+
+@app.route('/htmx/users/<int:user_id>/toggle', methods=['PUT'])
+@require_role('admin')
+def htmx_user_toggle(user_id):
+    if user_id == session['user_id']:
+        return '<div class="alert alert-danger">不能停用自己的账号</div>'
+    conn = get_db()
+    user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not user:
+        conn.close()
+        return '<div class="alert alert-danger">用户不存在</div>'
+    new_status = 0 if user['is_active'] else 1
+    conn.execute("UPDATE users SET is_active = ? WHERE id = ?", (new_status, user_id))
+    conn.commit()
+    conn.close()
+    return hx_refresh('/htmx/users')
+
+
+@app.route('/htmx/users/<int:user_id>/reset-form')
+@require_role('admin')
+def htmx_user_reset_form(user_id):
+    conn = get_db()
+    user = conn.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone()
+    conn.close()
+    if not user:
+        return '<div class="alert alert-danger">用户不存在</div>'
+    return render_template('_user_form.html', reset_mode=True, user_id=user_id,
+                           username=user['username'], error=None, role_map=RM)
+
+
+@app.route('/htmx/users/<int:user_id>/reset-password', methods=['PUT'])
+@require_role('admin')
+def htmx_user_reset_password(user_id):
+    new_password = request.form.get('new_password', '123456')
+    if len(new_password) < 6:
+        conn = get_db()
+        user = conn.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone()
+        conn.close()
+        return render_template('_user_form.html', reset_mode=True, user_id=user_id,
+                               username=user['username'] if user else '', error='密码至少6位', role_map=RM)
+    conn = get_db()
+    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                 (generate_password_hash(new_password), user_id))
+    conn.commit()
+    conn.close()
+    return hx_refresh('/htmx/users')
+
+
+# ==================== HTMX 统计 ====================
+
+@app.route('/htmx/stats')
+@login_required
+def htmx_stats():
+    update_overdue_status()
+    conn = get_db()
+    role = session.get('role')
+    user_id = session['user_id']
+
+    if role == 'user':
+        total_items = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+        total_borrowed = conn.execute(
+            "SELECT COALESCE(SUM(quantity), 0) FROM records WHERE created_by = ? AND status IN ('借出中', '逾期')",
+            (user_id,)).fetchone()[0]
+        total_overdue = conn.execute(
+            "SELECT COUNT(*) FROM records WHERE created_by = ? AND status = '逾期'",
+            (user_id,)).fetchone()[0]
+        total_pending = conn.execute(
+            "SELECT COUNT(*) FROM records WHERE created_by = ? AND status IN ('待审核', '待上级审核')",
+            (user_id,)).fetchone()[0]
+        total_returned = conn.execute(
+            "SELECT COUNT(*) FROM records WHERE created_by = ? AND status = '已归还'",
+            (user_id,)).fetchone()[0]
+        conn.close()
+        return render_template('_stats_view.html', stats={
+            'total_items': total_items, 'total_borrowed': total_borrowed,
+            'total_overdue': total_overdue, 'total_pending': total_pending,
+            'total_returned': total_returned,
+        })
+
+    total_items = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+    total_borrowed = conn.execute(
+        "SELECT COALESCE(SUM(quantity), 0) FROM records WHERE status IN ('借出中', '逾期')").fetchone()[0]
+    total_overdue = conn.execute(
+        "SELECT COUNT(*) FROM records WHERE status = '逾期'").fetchone()[0]
+    total_pending = conn.execute(
+        "SELECT COUNT(*) FROM records WHERE status IN ('待审核', '待上级审核')").fetchone()[0]
+    total_returned = conn.execute(
+        "SELECT COUNT(*) FROM records WHERE status = '已归还'").fetchone()[0]
+    conn.close()
+    return render_template('_stats_view.html', stats={
+        'total_items': total_items, 'total_borrowed': total_borrowed,
+        'total_overdue': total_overdue, 'total_pending': total_pending,
+        'total_returned': total_returned,
+    })
 
 
 # ==================== 借出申请 API（普通用户提交） ====================
