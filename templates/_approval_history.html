@@ -1,25 +1,29 @@
-<h5>审批记录 #{{ record_id }}</h5>
+<h5 class="mb-3"><i class="bi bi-journal-check me-2 text-accent"></i>审批记录 #{{ record_id }}</h5>
 {% if approvals %}
-<table class="table table-sm table-bordered">
-  <thead class="table-light">
-    <tr><th>审批人</th><th>角色</th><th>级别</th><th>动作</th><th>备注</th><th>时间</th></tr>
-  </thead>
-  <tbody>
-    {% for a in approvals %}
-    <tr>
-      <td>{{ a.approver_name | e }}</td>
-      <td>{{ a.approver_role | role_name }}</td>
-      <td>{{ '一级' if a.level == 'first' else '二级' }}</td>
-      <td><span class="badge rounded-pill {{ 'bg-success' if a.action == 'approved' else 'bg-danger' }}">{{ '通过' if a.action == 'approved' else '拒绝' }}</span></td>
-      <td>{{ a.comment | e if a.comment else '-' }}</td>
-      <td class="text-nowrap">{{ a.created_at }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
+<div class="approval-timeline">
+  {% for a in approvals %}
+  <div class="approval-timeline-item {{ a.action }}">
+    <div class="d-flex justify-content-between align-items-start mb-1">
+      <div>
+        <strong>{{ a.approver_name | e }}</strong>
+        <span class="badge rounded-pill {{ a.approver_role | role_badge }} ms-2 small">{{ a.approver_role | role_name }}</span>
+        <span class="text-secondary small ms-2">{{ '一级审批' if a.level == 'first' else '二级审批' }}</span>
+      </div>
+      <span class="badge rounded-pill {{ 'bg-success' if a.action == 'approved' else 'bg-danger' }}">{{ '通过' if a.action == 'approved' else '拒绝' }}</span>
+    </div>
+    {% if a.comment %}
+    <p class="text-secondary small mb-1 ms-0">{{ a.comment | e }}</p>
+    {% endif %}
+    <small class="text-dim">{{ a.created_at }}</small>
+  </div>
+  {% endfor %}
+</div>
 {% else %}
-<p class="text-muted">暂无审批记录</p>
+<div class="text-center py-4">
+  <i class="bi bi-journal-x display-6 text-dim"></i>
+  <p class="text-secondary mt-2 mb-0">暂无审批记录</p>
+</div>
 {% endif %}
-<div class="d-flex justify-content-end">
+<div class="d-flex justify-content-end mt-3">
   <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
 </div>

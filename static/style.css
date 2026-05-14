@@ -1,99 +1,769 @@
-/* ==============================
-   仓库管理系统 — 颜色系统
-   ============================== */
+/* ==========================================
+   仓库管理系统 — "精准库存" 设计系统
+   暗色主题 · 琥珀主色 · DM Sans + DM Mono
+   ========================================== */
+
+/* ===== 1. Bootstrap 暗色主题变量覆盖 ===== */
+
+[data-bs-theme="dark"] {
+  --bs-body-bg: #0c0e13;
+  --bs-body-bg-rgb: 12, 14, 19;
+  --bs-body-color: #e2e4e9;
+  --bs-body-color-rgb: 226, 228, 233;
+  --bs-border-color: #252830;
+  --bs-border-color-translucent: rgba(255, 255, 255, 0.06);
+
+  /* 琥珀主色取代 Bootstrap 蓝 */
+  --bs-primary: #f0a500;
+  --bs-primary-rgb: 240, 165, 0;
+  --bs-primary-dark: #c98a00;
+  --bs-link-color: #f0a500;
+  --bs-link-color-rgb: 240, 165, 0;
+  --bs-link-hover-color: #f5b820;
+
+  /* 表单控件 */
+  --bs-input-bg: #161820;
+  --bs-input-border-color: #252830;
+  --bs-input-focus-border-color: #f0a500;
+  --bs-input-focus-box-shadow: 0 0 0 0.2rem rgba(240, 165, 0, 0.2);
+  --bs-input-placeholder-color: #5a5d66;
+
+  /* 卡片 */
+  --bs-card-bg: #13151c;
+  --bs-card-border-color: #1e2029;
+  --bs-card-cap-bg: #181a23;
+
+  /* 模态框 */
+  --bs-modal-bg: #13151c;
+  --bs-modal-header-border-color: #1e2029;
+  --bs-modal-footer-border-color: #1e2029;
+
+  /* 下拉 */
+  --bs-dropdown-bg: #161820;
+  --bs-dropdown-link-color: #e2e4e9;
+  --bs-dropdown-link-hover-bg: #1e2029;
+
+  /* 表格 */
+  --bs-table-striped-bg: rgba(255, 255, 255, 0.02);
+  --bs-table-hover-bg: rgba(240, 165, 0, 0.04);
+  --bs-table-active-bg: rgba(240, 165, 0, 0.06);
+}
+
+/* ===== 2. 自定义设计令牌 ===== */
 
 :root {
-  /* 主色 */
-  --primary:       #4F6EF7;
-  --primary-dark:  #3A56D4;
-  --primary-light: #EEF1FF;
-  --accent:        #7C5CFC;
+  --surface: #13151c;
+  --surface-elevated: #181a23;
+  --surface-high: #1e2029;
+  --border-subtle: #1e2029;
+  --text-primary: #e8eaed;
+  --text-secondary: #9ca3af;
+  --text-dim: #6b7280;
 
-  /* 状态色 */
-  --status-pending:  #F59E0B;  /* 待审核 */
-  --status-senior:   #F97316;  /* 待上级审核 */
-  --status-borrowed: #3B82F6;  /* 借出中 */
-  --status-overdue:  #EF4444;  /* 逾期 */
-  --status-returned: #22C55E;  /* 已归还 */
-  --status-rejected: #9CA3AF;  /* 已拒绝 */
+  /* 状态色（暗色适配） */
+  --status-pending:  #f59e0b;
+  --status-senior:   #f97316;
+  --status-borrowed: #60a5fa;
+  --status-overdue:  #ef4444;
+  --status-returned: #22c55e;
+  --status-rejected: #6b7280;
 
   /* 角色色 */
-  --role-admin:           #EF4444;
-  --role-approver:        #06B6D4;
-  --role-senior-approver: #22C55E;
-  --role-user:            #F59E0B;
+  --role-admin:           #ef4444;
+  --role-approver:        #06b6d4;
+  --role-senior-approver: #22c55e;
+  --role-user:            #f59e0b;
 
-  /* 中性色 */
-  --text:     #1F2937;
-  --text-dim: #6B7280;
-  --border:   #E5E7EB;
-  --bg-page:  #F9FAFB;
+  /* 圆角 */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  /* 阴影 */
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
+  --shadow-elevated: 0 4px 16px rgba(0,0,0,0.4), 0 0 1px rgba(255,255,255,0.05);
+  --shadow-glow-amber: 0 0 24px rgba(240,165,0,0.15);
 }
 
-/* ===== Bootstrap 主色覆盖 ===== */
+/* ===== 3. 基础 & 字体 ===== */
+
+body {
+  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  background-color: #0c0e13;
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(240, 165, 0, 0.03) 0%, transparent 60%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.025) 0.5px, transparent 0.5px);
+  background-size: 100% 100%, 22px 22px;
+  background-attachment: fixed;
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: 0.01em;
+}
+
+/* 等宽数据字体 */
+.data-mono,
+.stat-value,
+table td:nth-child(1),
+table td:nth-child(4),
+table td:nth-child(5),
+table td:nth-child(6),
+table td:nth-child(7) {
+  font-family: 'DM Mono', 'Consolas', 'SF Mono', monospace;
+  font-size: 0.85rem;
+  letter-spacing: -0.02em;
+}
+
+/* ===== 4. Bootstrap 按钮覆盖 ===== */
 
 .btn-primary {
-  --bs-btn-bg: var(--primary);
-  --bs-btn-border-color: var(--primary);
-  --bs-btn-hover-bg: var(--primary-dark);
-  --bs-btn-hover-border-color: var(--primary-dark);
-  --bs-btn-active-bg: var(--primary-dark);
-  --bs-btn-active-border-color: var(--primary-dark);
+  --bs-btn-bg: var(--bs-primary);
+  --bs-btn-border-color: var(--bs-primary);
+  --bs-btn-color: #0c0e13;
+  --bs-btn-hover-bg: #f5b820;
+  --bs-btn-hover-border-color: #f5b820;
+  --bs-btn-hover-color: #0c0e13;
+  --bs-btn-active-bg: #c98a00;
+  --bs-btn-active-border-color: #c98a00;
+  --bs-btn-active-color: #0c0e13;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: all 0.2s ease;
 }
+
 .btn-outline-primary {
-  --bs-btn-color: var(--primary);
-  --bs-btn-border-color: var(--primary);
-  --bs-btn-hover-bg: var(--primary);
-  --bs-btn-hover-border-color: var(--primary);
-  --bs-btn-active-bg: var(--primary-dark);
-  --bs-btn-active-border-color: var(--primary-dark);
+  --bs-btn-color: var(--bs-primary);
+  --bs-btn-border-color: var(--bs-primary);
+  --bs-btn-hover-bg: var(--bs-primary);
+  --bs-btn-hover-border-color: var(--bs-primary);
+  --bs-btn-hover-color: #0c0e13;
+  --bs-btn-active-bg: #c98a00;
+  --bs-btn-active-border-color: #c98a00;
 }
-.text-primary { color: var(--primary) !important; }
-.bg-primary { background-color: var(--primary) !important; }
 
-/* ===== 状态徽章 ===== */
+.btn-primary:hover {
+  box-shadow: 0 0 20px rgba(240, 165, 0, 0.25);
+  transform: translateY(-1px);
+}
 
-.badge-pending  { background-color: var(--status-pending);  color: #fff; }
-.badge-senior   { background-color: var(--status-senior);   color: #fff; }
-.badge-borrowed { background-color: var(--status-borrowed); color: #fff; }
-.badge-overdue  { background-color: var(--status-overdue);  color: #fff; }
-.badge-returned { background-color: var(--status-returned); color: #fff; }
-.badge-rejected { background-color: var(--status-rejected); color: #fff; }
+.btn-outline-secondary {
+  --bs-btn-color: var(--text-secondary);
+  --bs-btn-border-color: var(--border-subtle);
+  --bs-btn-hover-bg: var(--surface-high);
+  --bs-btn-hover-border-color: #353845;
+  --bs-btn-hover-color: var(--text-primary);
+}
 
-/* ===== 角色徽章 ===== */
-
-.badge-role-admin           { background-color: var(--role-admin);           color: #fff; }
-.badge-role-approver        { background-color: var(--role-approver);        color: #fff; }
-.badge-role-senior-approver { background-color: var(--role-senior-approver); color: #fff; }
-.badge-role-user            { background-color: var(--role-user);            color: #fff; }
-
-/* ===== 导航 ===== */
-
-.nav-link          { color: var(--primary); }
-.nav-link.active   { color: var(--primary) !important; font-weight: 600; }
-
-/* ===== 登录页 ===== */
+/* ===== 5. 登录页 ===== */
 
 .login-bg {
-  background: linear-gradient(135deg, var(--primary), var(--accent));
+  background-color: #0c0e13;
+  background-image:
+    radial-gradient(ellipse at 50% 30%, rgba(240, 165, 0, 0.06) 0%, transparent 70%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.03) 0.5px, transparent 0.5px);
+  background-size: 100% 100%, 22px 22px;
   min-height: 100vh;
 }
 
-/* ===== 统计卡片 ===== */
+.login-card {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-elevated);
+  position: relative;
+  overflow: hidden;
+}
+
+.login-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20%;
+  right: 20%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--bs-primary), transparent);
+  opacity: 0.6;
+}
+
+.login-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: rgba(240, 165, 0, 0.1);
+  color: var(--bs-primary);
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+
+/* ===== 6. 导航栏 ===== */
+
+.navbar-app {
+  background: rgba(19, 21, 28, 0.85) !important;
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.navbar-brand-app {
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--text-primary) !important;
+  letter-spacing: 0.03em;
+}
+
+.navbar-brand-app i {
+  color: var(--bs-primary);
+}
+
+/* 角色徽章 */
+.role-badge {
+  font-size: 0.75rem;
+  padding: 3px 12px;
+  border-radius: 20px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+/* ===== 7. 导航标签页 ===== */
+
+.nav-tabs {
+  --bs-nav-tabs-border-color: var(--border-subtle);
+  --bs-nav-tabs-link-color: var(--text-secondary);
+  --bs-nav-tabs-link-hover-color: var(--text-primary);
+  --bs-nav-tabs-link-active-color: var(--bs-primary);
+  --bs-nav-tabs-link-active-border-color: var(--bs-primary);
+  border-bottom: 1px solid var(--border-subtle);
+  gap: 2px;
+}
+
+.nav-tabs .nav-link {
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 10px 18px;
+  font-weight: 500;
+  font-size: 0.875rem;
+  letter-spacing: 0.02em;
+  transition: color 0.2s, border-color 0.2s;
+  margin-bottom: -1px;
+}
+
+.nav-tabs .nav-link:hover {
+  border-bottom-color: rgba(240, 165, 0, 0.3);
+}
+
+.nav-tabs .nav-link.active {
+  background: transparent;
+  border-bottom: 2px solid var(--bs-primary);
+  font-weight: 600;
+}
+
+/* ===== 8. 加载进度条 ===== */
+
+#loadingBar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 0;
+  background: linear-gradient(90deg, var(--bs-primary), #f5b820);
+  z-index: 9999;
+  transition: width 0.4s ease;
+  border-radius: 0 2px 2px 0;
+}
+
+#loadingBar.done {
+  width: 100% !important;
+  opacity: 0;
+  transition: width 0.2s ease, opacity 0.3s ease 0.2s;
+}
+
+/* ===== 9. 统计卡片 ===== */
 
 .stat-card {
-  border-left: 4px solid var(--primary) !important;
-  transition: transform .2s;
+  background: var(--surface) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-md) !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  position: relative;
+  overflow: hidden;
 }
-.stat-card:hover { transform: translateY(-2px); }
-.stat-card.warning { border-left-color: var(--status-pending)  !important; }
-.stat-card.danger  { border-left-color: var(--status-overdue)  !important; }
-.stat-card.success { border-left-color: var(--status-returned) !important; }
 
-/* ===== 空状态 ===== */
+.stat-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--bs-primary);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
 
-.empty-state { text-align: center; color: var(--text-dim); padding: 40px 0 !important; }
+.stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-glow-amber);
+  border-color: rgba(240, 165, 0, 0.3) !important;
+}
 
-/* ===== 表格 ===== */
+.stat-card:hover::after { opacity: 1; }
 
-.table th { white-space: nowrap; }
+.stat-card.warning::after  { background: var(--status-pending); }
+.stat-card.danger::after   { background: var(--status-overdue); }
+.stat-card.success::after  { background: var(--status-returned); }
+
+.stat-card .stat-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  background: rgba(240, 165, 0, 0.08);
+  color: var(--bs-primary);
+}
+
+.stat-card .stat-value {
+  font-family: 'DM Mono', 'Consolas', monospace;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.stat-card .stat-label {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* ===== 10. 表格 ===== */
+
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-striped-bg: rgba(255,255,255,0.015);
+  --bs-table-hover-bg: rgba(240,165,0,0.04);
+  --bs-table-border-color: var(--border-subtle);
+  font-size: 0.875rem;
+}
+
+.table thead th {
+  background: var(--surface-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  font-weight: 600;
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  padding: 12px 14px;
+}
+
+.table tbody td {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  vertical-align: middle;
+}
+
+.table tbody tr {
+  transition: background 0.15s ease;
+}
+
+/* 表格内徽章 */
+.table .badge {
+  font-weight: 500;
+  font-size: 0.75rem;
+  padding: 4px 10px;
+  letter-spacing: 0.02em;
+}
+
+/* ===== 11. 状态徽章 ===== */
+
+.badge {
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  border-radius: 20px;
+}
+
+.badge-pending  { background-color: rgba(245,158,11,0.15);  color: var(--status-pending);  }
+.badge-senior   { background-color: rgba(249,115,22,0.15);  color: var(--status-senior);   }
+.badge-borrowed { background-color: rgba(96,165,250,0.15);  color: var(--status-borrowed); }
+.badge-overdue  { background-color: rgba(239,68,68,0.15);   color: var(--status-overdue);
+                  animation: overdue-pulse 2s ease-in-out infinite; }
+.badge-returned { background-color: rgba(34,197,94,0.15);   color: var(--status-returned); }
+.badge-rejected { background-color: rgba(107,114,128,0.15); color: var(--status-rejected); }
+
+@keyframes overdue-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+/* ===== 12. 角色徽章 ===== */
+
+.badge-role-admin           { background-color: rgba(239,68,68,0.15);   color: var(--role-admin);           }
+.badge-role-approver        { background-color: rgba(6,182,212,0.15);   color: var(--role-approver);        }
+.badge-role-senior-approver { background-color: rgba(34,197,94,0.15);   color: var(--role-senior-approver); }
+.badge-role-user            { background-color: rgba(245,158,11,0.15);  color: var(--role-user);            }
+
+/* ===== 13. 模态框增强 ===== */
+
+.modal-content {
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+}
+
+.modal-header {
+  padding: 16px 20px;
+}
+
+.modal-title {
+  font-weight: 600;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+}
+
+.modal-body {
+  padding: 20px;
+}
+
+.modal-footer {
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* 表单标签 */
+.form-label {
+  font-weight: 500;
+  font-size: 0.813rem;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+}
+
+.form-control,
+.form-select {
+  font-size: 0.875rem;
+  border-radius: var(--radius-sm);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--bs-primary);
+}
+
+.form-text {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+/* ===== 14. Toast 通知 ===== */
+
+#toastContainer {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toast-item {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  min-width: 300px;
+  max-width: 400px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-shadow: var(--shadow-elevated);
+  animation: toast-in 0.3s ease;
+  font-size: 0.875rem;
+}
+
+.toast-item.toast-success { border-left: 3px solid var(--status-returned); }
+.toast-item.toast-error   { border-left: 3px solid var(--status-overdue); }
+.toast-item.toast-warning { border-left: 3px solid var(--status-pending); }
+.toast-item.toast-info    { border-left: 3px solid var(--status-borrowed); }
+
+.toast-item .toast-icon { font-size: 1.1rem; flex-shrink: 0; }
+.toast-item.toast-success .toast-icon { color: var(--status-returned); }
+.toast-item.toast-error .toast-icon   { color: var(--status-overdue); }
+.toast-item.toast-warning .toast-icon { color: var(--status-pending); }
+.toast-item.toast-info .toast-icon    { color: var(--status-borrowed); }
+
+.toast-item .toast-msg { flex: 1; color: var(--text-primary); }
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(40px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes toast-out {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(40px); }
+}
+
+/* ===== 15. 骨架屏 ===== */
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface) 25%, var(--surface-elevated) 50%, var(--surface) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+  border-radius: var(--radius-sm);
+}
+
+.skeleton-text {
+  height: 14px;
+  margin-bottom: 8px;
+  width: 80%;
+}
+
+.skeleton-text.short { width: 50%; }
+
+.skeleton-card-row {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.skeleton-stat {
+  flex: 1;
+  height: 80px;
+  border-radius: var(--radius-md);
+}
+
+.skeleton-table-row {
+  height: 40px;
+  margin-bottom: 6px;
+  width: 100%;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* HTMX 内容过渡 */
+#mainContent {
+  transition: opacity 0.12s ease;
+}
+
+#mainContent.htmx-swapping {
+  opacity: 0.4;
+}
+
+#mainContent.htmx-settling {
+  opacity: 1;
+}
+
+/* ===== 16. 空状态 ===== */
+
+.empty-state {
+  text-align: center;
+  padding: 48px 24px !important;
+  color: var(--text-dim);
+}
+
+.empty-state-icon {
+  font-size: 2.5rem;
+  margin-bottom: 12px;
+  opacity: 0.4;
+  display: block;
+}
+
+.empty-state-text {
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+/* ===== 17. 批量操作栏 ===== */
+
+.batch-bar {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  animation: batch-bar-in 0.25s ease;
+}
+
+.batch-bar .selected-count {
+  font-family: 'DM Mono', 'Consolas', monospace;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+@keyframes batch-bar-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ===== 18. 卡片通用增强 ===== */
+
+.card {
+  --bs-card-bg: var(--surface);
+  --bs-card-border-color: var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.card-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.card-body {
+  padding: 20px;
+}
+
+/* ===== 19. 搜索/筛选区域 ===== */
+
+.search-box {
+  position: relative;
+}
+
+.search-box .form-control {
+  padding-left: 36px;
+  background: var(--surface);
+  border-color: var(--border-subtle);
+}
+
+.search-box .search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+
+/* ===== 20. 审批时间线（审批历史） ===== */
+
+.approval-timeline {
+  position: relative;
+  padding-left: 24px;
+}
+
+.approval-timeline::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--border-subtle);
+}
+
+.approval-timeline-item {
+  position: relative;
+  padding-bottom: 16px;
+}
+
+.approval-timeline-item::before {
+  content: '';
+  position: absolute;
+  left: -21px;
+  top: 4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border-subtle);
+  border: 2px solid var(--surface);
+}
+
+.approval-timeline-item.approved::before { background: var(--status-returned); }
+.approval-timeline-item.rejected::before { background: var(--status-overdue); }
+
+/* ===== 21. 滚动条美化 ===== */
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2a2d38;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3a3d48;
+}
+
+/* 表格内水平滚动 */
+.table-responsive::-webkit-scrollbar {
+  height: 5px;
+}
+
+/* ===== 22. 主内容区域间距 ===== */
+
+#mainContent {
+  min-height: 60vh;
+}
+
+/* 内容区入场动画 */
+.content-fade-in {
+  animation: content-fade-in 0.3s ease;
+}
+
+@keyframes content-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ===== 23. 导航标签容器 ===== */
+
+.nav-tabs-container {
+  background: rgba(12, 14, 19, 0.8);
+  backdrop-filter: blur(8px);
+  position: sticky;
+  top: 56px;
+  z-index: 100;
+  padding-top: 4px;
+}
+
+/* ===== 24. 响应式微调 ===== */
+
+@media (max-width: 768px) {
+  .stat-card .stat-value {
+    font-size: 1.3rem;
+  }
+  .stat-card .stat-label {
+    font-size: 0.7rem;
+  }
+  .navbar-app {
+    padding: 8px 12px;
+  }
+  #toastContainer {
+    left: 12px;
+    right: 12px;
+    top: 10px;
+  }
+  .toast-item {
+    min-width: auto;
+    max-width: 100%;
+  }
+}
+
+/* ===== 25. 工具类 ===== */
+
+.text-accent { color: var(--bs-primary) !important; }
+.cursor-pointer { cursor: pointer; }
+.transition-all { transition: all 0.2s ease; }

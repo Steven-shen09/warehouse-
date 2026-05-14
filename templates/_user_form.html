@@ -1,7 +1,7 @@
 {% if error %}
 <div class="alert alert-danger py-2">{{ error }}</div>
 {% endif %}
-<h5>{{ '重置密码' if reset_mode else '创建用户' }}</h5>
+<h5 class="mb-3">{{ '重置密码' if reset_mode else '创建用户' }}</h5>
 <form {% if reset_mode %}
       hx-put="/htmx/users/{{ user_id }}/reset-password"
       {% else %}
@@ -9,8 +9,9 @@
       {% endif %}
       hx-target="#genericModalBody" hx-swap="innerHTML">
   {% if reset_mode %}
-  <div class="mb-3">
-    <label class="form-label">用户: <strong>{{ username | e }}</strong></label>
+  <div class="mb-3 p-2 rounded" style="background:var(--surface)">
+    <label class="form-label mb-1">用户</label>
+    <strong>{{ username | e }}</strong>
   </div>
   <div class="mb-3">
     <label class="form-label">新密码 *（至少6位）</label>

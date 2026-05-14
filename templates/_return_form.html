@@ -1,15 +1,15 @@
 {% if error %}
 <div class="alert alert-danger py-2">{{ error }}</div>
 {% endif %}
-<div class="mb-3">
-  <label class="form-label">预计归还日期</label>
-  <div class="alert alert-info py-2 fw-bold">{{ expected_date }}</div>
+<div class="mb-3 p-2 rounded d-flex align-items-center gap-2" style="background:var(--surface)">
+  <i class="bi bi-calendar-check text-accent"></i>
+  <span class="text-secondary small">预计归还日期: <strong>{{ expected_date }}</strong></span>
 </div>
 <form hx-put="/htmx/records/{{ record_id }}/return" hx-target="#mainContent" hx-swap="innerHTML">
   <div class="mb-3">
     <label class="form-label">归还数量</label>
-    <input type="number" class="form-control" name="return_qty" value="{{ max_qty }}" min="1" max="{{ max_qty }}">
-    <div class="form-text">当前借出数量: {{ max_qty }}。输入小于当前数量时将部分归还，剩余物品继续借出。</div>
+    <input type="number" class="form-control data-mono" name="return_qty" value="{{ max_qty }}" min="1" max="{{ max_qty }}">
+    <div class="form-text">当前借出 <strong>{{ max_qty }}</strong> 件。输入小于当前数量时将部分归还，剩余物品继续借出。</div>
   </div>
   <div class="mb-3">
     <label class="form-label">归还日期</label>
@@ -17,7 +17,7 @@
   </div>
   <div class="mb-3">
     <label class="form-label">归还备注</label>
-    <textarea class="form-control" name="return_notes" rows="2"></textarea>
+    <textarea class="form-control" name="return_notes" rows="2" placeholder="可选填写备注..."></textarea>
   </div>
   <div class="d-flex justify-content-end gap-2">
     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>

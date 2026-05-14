@@ -1,11 +1,14 @@
 <div class="card shadow-sm">
-  <div class="card-header"><h5 class="mb-0">{{ '我的申请记录' if is_my else '借还记录' }}</h5></div>
+  <div class="card-header"><h5 class="mb-0"><i class="bi {{ 'journal-text' if is_my else 'list-ul' }} me-2 text-accent"></i>{{ '我的申请记录' if is_my else '借还记录' }}</h5></div>
   <div class="card-body">
     <div class="row g-2 mb-3">
       <div class="col-sm-5">
-        <input type="text" class="form-control" placeholder="搜索..." value="{{ keyword }}"
-               hx-get="{{ url }}" hx-target="#mainContent" hx-swap="innerHTML"
-               hx-trigger="keyup changed delay:300ms, search" name="keyword">
+        <div class="search-box">
+          <i class="bi bi-search search-icon"></i>
+          <input type="text" class="form-control" placeholder="搜索..." value="{{ keyword }}"
+                 hx-get="{{ url }}" hx-target="#mainContent" hx-swap="innerHTML"
+                 hx-trigger="keyup changed delay:300ms, search" name="keyword">
+        </div>
       </div>
       <div class="col-sm-4">
         <select class="form-select" hx-get="{{ url }}" hx-target="#mainContent" hx-swap="innerHTML" hx-trigger="change" name="status">
@@ -16,14 +19,14 @@
         </select>
       </div>
       <div class="col-sm-3">
-        <button class="btn btn-outline-secondary btn-sm w-100" hx-get="{{ url }}" hx-target="#mainContent" hx-swap="innerHTML">
+        <button class="btn btn-outline-secondary w-100" hx-get="{{ url }}" hx-target="#mainContent" hx-swap="innerHTML">
           <i class="bi bi-arrow-repeat"></i> 刷新
         </button>
       </div>
     </div>
     <div class="table-responsive">
       <table class="table table-striped table-hover align-middle">
-        <thead class="table-light">
+        <thead>
           <tr>
             <th>ID</th><th>物品</th><th>借用人</th><th>数量</th><th>金额</th>
             <th>借出日期</th><th>预计归还</th><th>实际归还</th><th>状态</th><th>原因</th>
@@ -35,16 +38,16 @@
           {% for r in records %}
           {% set tv = (r.item_value or 0) * r.quantity %}
           <tr>
-            <td>{{ r.id }}</td>
+            <td class="data-mono">{{ r.id }}</td>
             <td>{{ r.item_name | e }}</td>
             <td>{{ r.borrower | e }}</td>
-            <td>{{ r.quantity }}</td>
-            <td>¥{{ '%.2f' | format(tv) }}</td>
-            <td class="text-nowrap">{{ r.borrow_date }}</td>
-            <td class="text-nowrap">{{ r.expected_return_date }}</td>
-            <td class="text-nowrap">{{ r.actual_return_date or '-' }}</td>
+            <td class="data-mono">{{ r.quantity }}</td>
+            <td class="data-mono">¥{{ '%.2f' | format(tv) }}</td>
+            <td class="text-nowrap small">{{ r.borrow_date }}</td>
+            <td class="text-nowrap small">{{ r.expected_return_date }}</td>
+            <td class="text-nowrap small">{{ r.actual_return_date or '-' }}</td>
             <td><span class="badge rounded-pill {{ r.status | status_badge }}">{{ r.status }}</span></td>
-            <td>{{ r.reason | e if r.reason else '-' }}</td>
+            <td class="small text-secondary">{{ r.reason | e if r.reason else '-' }}</td>
             {% if not is_my %}
             <td>
               <div class="btn-group btn-group-sm">
@@ -87,7 +90,10 @@
           </tr>
           {% endfor %}
           {% else %}
-          <tr><td colspan="{{ 11 if not is_my else 10 }}" class="empty-state">暂无记录</td></tr>
+          <tr><td colspan="{{ 11 if not is_my else 10 }}" class="empty-state">
+            <span class="empty-state-icon"><i class="bi bi-inbox"></i></span>
+            <span class="empty-state-text">暂无记录</span>
+          </td></tr>
           {% endif %}
         </tbody>
       </table>
